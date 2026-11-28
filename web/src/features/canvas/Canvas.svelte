@@ -28,6 +28,10 @@
   import { startCameraPan } from './pan.js';
   import ScopeBar from './ScopeBar.svelte';
   import LevelBar from './LevelBar.svelte';
+  import CanvasSearch from './CanvasSearch.svelte';
+  import { openAncestors } from './reveal.js';
+  import { searchHits, targetNodes, targetRect, travelZoom } from './search.js';
+  import { workspaceVisibility } from './visibility.js';
   import { hierarchyLevels } from '$lib/board/levels.js';
   import {
     breadcrumb,
@@ -70,9 +74,15 @@
     arrange?: () => void;
     /** Exposed so the key N can open the card of a new item in edit mode. */
     newItem?: () => void;
+    /** Exposed so the key / can put the keyboard focus in the quick search field. */
+    search?: () => void;
   }
 
-  let { arrange = $bindable(() => {}), newItem = $bindable(() => {}) }: Props = $props();
+  let {
+    arrange = $bindable(() => {}),
+    newItem = $bindable(() => {}),
+    search = $bindable(() => {}),
+  }: Props = $props();
 
   const workspace = useWorkspace();
   const shell = useShell();
@@ -247,6 +257,88 @@
   function onCanvasDoubleClick(event: MouseEvent): void {
     if (!mode.editing || !isPaneTarget(event.target)) return;
     startDraft(screenToFlow({ x: event.clientX, y: event.clientY }));
+  }
+
+  // -- Quick search ---------------------------------------------------------
+
+  /** The text in the quick search field. Held while the tab is open, not in the view file. */
+  let searchQuery = $state('');
+  /** Set by `CanvasSearch`: puts the keyboard focus in its field. */
+  let focusSearch = $state<() => void>(() => {});
+  search = () => focusSearch();
+
+  const searchResults = $derived(
+    workspace.ready && searchQuery.trim()
+      ? searchHits({
+          nodes: workspace.nodes,
+          config: workspace.config,
+          kind: workspace.nodeKind,
+          visibility: workspaceVisibility(workspace),
+          query: searchQuery,
+        })
+      : [],
+  );
+
+  /**
+   * A pick in the quick search. The pick adds the item to the view when it is
+   * not a member, opens each collapsed member above it, selects it and moves
+   * the camera to it. The selection outlines the node, and the node pulses.
+   *
+   * In edit mode, an item outside the active item goes through
+   * `selection.focus`. The effect on `focusRequest` below then changes the
+   * active item and moves the camera.
+   */
+  function pickSearchHit(id: string): void {
+    if (!workspace.node(id)) return;
+    workspace.addMembers([id]);
+    openAncestors(workspace, id);
+    if (mode.editing && scopeShowing(workspace.nodes, id, mode.activeId) !== mode.activeId) {
+      workspace.selection.focus(id);
+      return;
+    }
+    workspace.selection.set([id]);
+    // The graph syncs in an effect after the writes above. The travel waits
+    // one frame, so it reads the positions of that sync.
+    requestAnimationFrame(() => travelTo(id));
+  }
+
+  /**
+   * Centre the camera on the node of `id`, or on the nodes that carry it as a
+   * badge. The camera reads the positions in `graph.nodes`, because the
+   * `fitView` of SvelteFlow skips a node that it has not measured, and with
+   * `onlyRenderVisibleElements` a node off screen is not measured.
+   */
+  function travelTo(id: string): void {
+    const rect = targetRect(graph.nodes, id);
+    if (!rect) {
+      workspace.notify('info', `The canvas does not draw ${id}.`);
+      return;
+    }
+    const box = canvasElement?.getBoundingClientRect();
+    const zoom = box ? travelZoom(rect, box) : 1;
+    void flow
+      .setCenter(rect.x + rect.width / 2, rect.y + rect.height / 2, { zoom, duration: 320 })
+      .then(() => pulse(id));
+  }
+
+  /**
+   * Add the class `lpm-found` to the DOM node of each target for the length of
+   * its animation. SvelteFlow sets the attribute `data-id` on each node.
+   */
+  function pulse(id: string): void {
+    for (const node of targetNodes(graph.nodes, id)) {
+      const element = canvasElement?.querySelector(
+        `.svelte-flow__node[data-id="${CSS.escape(node.id)}"]`,
+      );
+      if (!(element instanceof HTMLElement)) continue;
+      element.classList.remove('lpm-found');
+      // Reading the layout restarts the animation when the class comes back.
+      void element.offsetWidth;
+      element.classList.add('lpm-found');
+      element.addEventListener('animationend', () => element.classList.remove('lpm-found'), {
+        once: true,
+      });
+    }
   }
 
   // -- Drag -----------------------------------------------------------------
@@ -538,11 +630,23 @@
     </svg>
   {/if}
 
+  <!-- The top-right corner: Arrange and Fit, with the quick search below them,
+       so the search takes no width from the bars in the top-left corner. -->
   <div class="toolbar">
-    <Button size="sm" onclick={() => graph.arrange()} title="Re-arrange the graph (Ctrl+L)">
-      Arrange
-    </Button>
-    <Button size="sm" onclick={() => flow.fitView({ duration: 240 })}>Fit</Button>
+    <div class="buttons">
+      <Button size="sm" onclick={() => graph.arrange()} title="Re-arrange the graph (Ctrl+L)">
+        Arrange
+      </Button>
+      <Button size="sm" onclick={() => flow.fitView({ duration: 240 })}>Fit</Button>
+    </div>
+    {#if workspace.ready}
+      <CanvasSearch
+        bind:query={searchQuery}
+        bind:focus={focusSearch}
+        hits={searchResults}
+        onpick={pickSearchHit}
+      />
+    {/if}
   </div>
 
   {#if mode.editing}
@@ -681,9 +785,35 @@
     position: absolute;
     top: var(--space-3);
     right: var(--space-3);
-    z-index: 5;
+    /* Above the bars, so the list of search hits covers them. */
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+
+  .toolbar .buttons {
     display: flex;
     gap: var(--space-2);
+  }
+
+  /* A node that the quick search found pulses three times. */
+  .canvas :global(.svelte-flow__node.lpm-found) {
+    border-radius: var(--radius-md);
+    animation: lpm-found 0.9s ease-out 3;
+  }
+
+  @keyframes -global-lpm-found {
+    0% {
+      box-shadow: 0 0 0 0 var(--accent);
+    }
+    70% {
+      box-shadow: 0 0 0 14px transparent;
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
   }
 
   .empty {

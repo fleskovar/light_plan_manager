@@ -3386,6 +3386,28 @@ item becomes the active item.
   parent the active item, as a selection in the table does. A parent whose
   type **Hierarchy display** draws as a badge appears as a badge on its
   children, not as a frame.
+- **Quick search** — the field below **Arrange** and **Fit**, in the top-right
+  corner of the canvas. Press <kbd>/</kbd> to put the cursor in it. Type part
+  of an id or a title, and the field lists up to 8 matching items below it.
+  Each word that you type must occur in the id or in the title. An exact id
+  comes first, then an id that starts with the text, then a title that starts
+  with it. Among equal matches, an item that the canvas draws comes first.
+  Use <kbd>↓</kbd> and <kbd>↑</kbd> to mark an item, and <kbd>Enter</kbd> or a
+  click to pick it. <kbd>Esc</kbd> clears the field.
+
+  The search covers the whole board, not only the view. A pick selects the
+  item, centres the camera on it, and makes the node pulse three times. A tag
+  after an item says what a pick also changes:
+
+  | Tag | What the pick does first |
+  | --- | --- |
+  | *adds to view* | Adds the item to the key `members` of the view file. |
+  | *opens a fold* | Opens each collapsed member above the item. |
+  | *leaves the active item* | Edit mode: makes the parent of the item the active item. |
+  | *badge* | Centres the camera on the nodes that carry the badge of the item. |
+
+  The field keeps its text while the tab is open. The view file does not store
+  it. The published viewer has no quick search.
 - **Editing a selection** — <kbd>Shift</kbd>-click or rubber-band as many issues
   as you like, then right-click *anywhere* — one of them, or the empty canvas —
   and the menu addresses all of them: **Change status**, **Assign to** (everyone

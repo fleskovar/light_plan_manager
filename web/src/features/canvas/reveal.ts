@@ -16,13 +16,25 @@ import type { Workspace } from '$lib/workspace/workspace.svelte.js';
  * select it. The chevron of each node writes the same key `collapsed`.
  */
 export function reveal(workspace: Workspace, id: string): void {
+  openAncestors(workspace, id);
+  workspace.selection.focus(id);
+}
+
+/**
+ * Open every collapsed member above `id`, without a selection. Returns the ids
+ * that it opened. The quick search uses it, because the search moves the
+ * camera itself instead of through `selection.focus`.
+ */
+export function openAncestors(workspace: Workspace, id: string): string[] {
   const members = new Set(workspace.members);
+  const opened: string[] = [];
   for (const ancestor of ancestorsOf(workspace.nodes, id)) {
     if (members.has(ancestor.id) && workspace.isCollapsed(ancestor.id)) {
       workspace.toggleCollapsed(ancestor.id);
+      opened.push(ancestor.id);
     }
   }
-  workspace.selection.focus(id);
+  return opened;
 }
 
 /**

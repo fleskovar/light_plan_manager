@@ -24,6 +24,7 @@ export type BindingId =
   | 'mode'
   | 'new-item'
   | 'rename'
+  | 'search'
   | 'shortcuts';
 
 export interface Binding {
@@ -47,6 +48,8 @@ export interface ShortcutContext {
    * depends on the part of the canvas that is on screen.
    */
   newItem?: () => void;
+  /** Put the keyboard focus in the quick search field of the canvas. The canvas supplies it. */
+  search?: () => void;
 }
 
 export const BINDINGS: Binding[] = [
@@ -161,6 +164,12 @@ export const BINDINGS: Binding[] = [
       const id = workspace.selection.primary;
       if (workspace.canvasMode.editing && id) workspace.canvasMode.startRename(id);
     },
+  },
+  {
+    id: 'search',
+    key: '/',
+    description: 'Find an item on the canvas by its id or its title',
+    run: ({ search }) => search?.(),
   },
   {
     id: 'shortcuts',
