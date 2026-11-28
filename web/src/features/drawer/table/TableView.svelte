@@ -8,11 +8,17 @@
   import { editNode } from '$lib/workspace/mutations.js';
   import { useWorkspace } from '$lib/workspace/workspace.svelte.js';
   import { nodeMenu } from '$features/canvas/menus.js';
+  import {
+    isDisplayed,
+    workspaceVisibility,
+    type CanvasVisibility,
+  } from '$features/canvas/visibility.js';
   import { useRemoteState } from '$features/drawer/remote/remote.svelte.js';
   import MultiSelect from '$lib/ui/fields/MultiSelect.svelte';
   import { QUICK_FILTERS, filterMatcher, foldToDepth, levelChoices, type QuickFilter } from './filters.js';
   import { buildRows } from './rows.js';
-  import { columnComparator, type SortColumn, type SortDir } from './sort.js';
+  import { canvasSortKeys, columnComparator, type SortColumn, type SortDir } from './sort.js';
+  import { branchEntries, parentBranch, type BranchRequest } from './branch.js';
   import { windowSlice, rowOffset } from './windowing.js';
   import { emptyFacet, faceted, facetKeep, availableStatuses, availableTypes, availableAssignees, availablePeriods, type FacetState } from './facet.js';
   import { computeSubtreeMembership } from './subtrees.js';
@@ -40,8 +46,28 @@
   let sortDir = $state<SortDir>('asc');
   let facet = $state<FacetState>(emptyFacet());
   let hiddenColumns = $state(new Set<string>());
+  /**
+   * The document whose branch the list shows, or null for the whole board.
+   * Set by **Reveal parent** and **Reveal children** on a row. @see ./branch.ts
+   */
+  let branch = $state<string | null>(null);
+  /** The branch, while the board still holds its document. */
+  const branchRoot = $derived(branch && workspace.nodes[branch] ? branch : null);
+  const branchNode = $derived(branchRoot ? workspace.nodes[branchRoot]! : null);
 
   const members = $derived(new Set(workspace.members));
+
+  /**
+   * How the canvas of this tab shows each member now: drawn, a badge, folded
+   * or outside the active item. The **View** box of a row, the filter
+   * *Displayed* and the sort by **View** read it.
+   */
+  const visibility = $derived(
+    workspace.ready ? workspaceVisibility(workspace) : new Map<string, CanvasVisibility>(),
+  );
+  const displayed = $derived(
+    new Set([...visibility].filter(([, state]) => isDisplayed(state)).map(([id]) => id)),
+  );
 
   // Stable empty set so matcher doesn't track `members` as a dependency when
   // the active filter isn't `canvas`. Without this, ticking a single "on
@@ -53,11 +79,18 @@
       nodes: workspace.nodes,
       config: workspace.config,
       members: filter === 'canvas' ? members : NO_MEMBERS,
+      displayed: filter === 'drawn' ? displayed : NO_MEMBERS,
     }),
   );
 
+  // Computed only while the list sorts by **View**, for the same reason as
+  // `NO_MEMBERS`: a fold on the canvas must not reorder a list sorted by title.
+  const canvasKeys = $derived(
+    sortColumn === 'canvas' ? canvasSortKeys(workspace.nodes, visibility) : undefined,
+  );
+
   const sortComparator = $derived(
-    columnComparator(sortColumn, sortDir, workspace.config, workspace.nodes),
+    columnComparator(sortColumn, sortDir, workspace.config, workspace.nodes, { canvas: canvasKeys }),
   );
 
   const facetPred = $derived(facetKeep(facet, workspace.nodes));
@@ -75,6 +108,7 @@
       keep: combined,
       isExpanded: (id) => !collapsed[id],
       compare: sortComparator,
+      root: branchRoot ?? undefined,
     }, workspace.index),
   );
 
@@ -225,13 +259,21 @@
    * choosing issues. That is why it walks with every branch open instead of
    * reusing `rows`, which now stops at a fold.
    */
-  const narrowed = $derived(Boolean(search.trim()) || Boolean(matcher) || faceted(facet));
+  const narrowed = $derived(
+    Boolean(search.trim()) || Boolean(matcher) || faceted(facet) || branchRoot !== null,
+  );
 
   const listed = $derived(
     narrowed
       ? buildRows(
           workspace.nodes,
-          { kind: workspace.nodeKind, search, keep: combined, isExpanded: () => true },
+          {
+            kind: workspace.nodeKind,
+            search,
+            keep: combined,
+            isExpanded: () => true,
+            root: branchRoot ?? undefined,
+          },
           workspace.index,
         ).map((row) => row.node.id)
       : allIssues.map((issue) => issue.id),
@@ -242,6 +284,38 @@
   function toggleAll(): void {
     if (inView === listed.length) workspace.removeMembers(listed);
     else workspace.addMembers(listed);
+  }
+
+  /**
+   * Show the branch of `request.branch`: the document and all of its children.
+   * The search, the quick filter and the facets are cleared, because each of
+   * them can hide a child of the branch. The list then scrolls to
+   * `request.focus`.
+   */
+  function showBranch(request: BranchRequest): void {
+    search = '';
+    filter = 'all';
+    facet = emptyFacet();
+    branch = request.branch;
+    delete collapsed[request.branch];
+    void tick().then(() => reveal(request.focus));
+  }
+
+  /** Show the branch one level up, or the whole board from a top-level branch. */
+  function branchUp(): void {
+    const from = branchRoot;
+    if (!from) return;
+    const up = parentBranch(workspace.nodes, from);
+    branch = up;
+    if (up) delete collapsed[up];
+    void tick().then(() => reveal(from));
+  }
+
+  /** Show the whole board again, and scroll to the selected row. */
+  function clearBranch(): void {
+    branch = null;
+    const id = workspace.selection.primary;
+    if (id) void tick().then(() => reveal(id));
   }
 </script>
 
@@ -266,6 +340,26 @@
         </button>
       {/each}
     </span>
+
+    {#if branchNode}
+      <span class="branch" title="The list shows only this branch">
+        <span class="label">Branch</span>
+        <span class="branch-id">{branchNode.id}</span>
+        <span class="branch-title">{branchNode.title}</span>
+        <button
+          type="button"
+          title={branchNode.parentId ? 'Show the branch of the parent' : 'Show the whole board'}
+          aria-label="Show the branch one level up"
+          onclick={branchUp}
+        >↑</button>
+        <button
+          type="button"
+          title="Show the whole board"
+          aria-label="Show the whole board"
+          onclick={clearBranch}
+        >✕</button>
+      </span>
+    {/if}
 
     <span class="count">
       {rows.length} of {issueCount}
@@ -381,7 +475,11 @@
               {column.name.replace(/_/g, ' ')}{sortIndicator(column.name)}
             </th>
           {/each}
-          <th title="Shown on the canvas">
+          <th
+            class="sortable"
+            title="In the view. Click to sort: what the canvas draws first, then what it hides"
+            onclick={() => sortBy('canvas')}
+          >
             <span class="member-head">
               <input
                 type="checkbox"
@@ -392,9 +490,10 @@
                   ? 'Remove all from the canvas'
                   : `Add all ${listed.length} to the canvas`}
                 aria-label="Add all listed issues to the canvas"
+                onclick={(event) => event.stopPropagation()}
                 onchange={toggleAll}
               />
-              View
+              View{sortIndicator('canvas')}
             </span>
           </th>
           <th class="member" title="On the canvas with its children">Tree</th>
@@ -414,6 +513,7 @@
             {scheduling}
             selected={workspace.selection.has(row.node.id)}
             inView={members.has(row.node.id)}
+            canvasState={visibility.get(row.node.id) ?? 'absent'}
             subtreeInView={subtrees.get(row.node.id) ?? null}
             onselect={select}
             ontoggle={toggle}
@@ -428,7 +528,15 @@
               // edit is asked for here, so a right-click inside the selection
               // leaves it alone — exactly as it does on the canvas.
               if (!workspace.selection.has(id)) workspace.selection.set([id]);
-              shell.openMenu(event, nodeMenu({ workspace, shell, remote }, id));
+              shell.openMenu(event, [
+                ...branchEntries({
+                  nodes: workspace.nodes,
+                  index: workspace.index,
+                  id,
+                  show: showBranch,
+                }),
+                ...nodeMenu({ workspace, shell, remote, where: 'list' }, id),
+              ]);
             }}
           />
         {/each}
@@ -517,6 +625,40 @@
     color: var(--ink-muted);
     font-size: var(--text-xs);
     white-space: nowrap;
+  }
+
+  .branch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: 0.1rem 0.15rem 0.1rem 0.5rem;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    font-size: var(--text-xs);
+  }
+
+  .branch-id {
+    font-family: var(--font-mono);
+    color: var(--ink-muted);
+  }
+
+  .branch-title {
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .toolbar .branch button {
+    padding: 0 0.35rem;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .toolbar .branch button:hover {
+    border-color: var(--accent);
   }
 
   .hint {

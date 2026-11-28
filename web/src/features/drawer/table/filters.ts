@@ -6,16 +6,21 @@ import type { WorkingNodes } from '$lib/board/working.js';
  * The handful of questions a plan gets asked over and over.
  *
  * These are not saved searches and not a query language — the scope note in the
- * README rules that out. They are the four lists someone standing in front of a
+ * README rules that out. They are the five lists someone standing in front of a
  * board wants without typing: what is being worked on, what just finished, what
- * just arrived, and what is on the canvas.
+ * just arrived, what is in the view, and what the canvas shows now.
+ *
+ * `canvas` keeps the members of the view. `drawn` keeps less: only the members
+ * that the canvas shows now, as a node or as a badge. A member folded inside a
+ * collapsed node, or outside the active item of edit mode, is in the view but
+ * is not drawn. @see $features/canvas/visibility.ts
  *
  * "Recently" is a rank, not a date window: the most recent `RECENT_LIMIT`, so a
  * board that has been quiet for a month still answers the question. The engine
  * stamps `updated` on every write and `created` once, and ids are handed out in
  * order, so a board whose documents predate those fields still ranks sensibly.
  */
-export type QuickFilter = 'all' | 'active' | 'done' | 'new' | 'canvas';
+export type QuickFilter = 'all' | 'active' | 'done' | 'new' | 'canvas' | 'drawn';
 
 export const RECENT_LIMIT = 25;
 
@@ -30,14 +35,17 @@ export const QUICK_FILTERS: readonly FilterChoice[] = [
   { id: 'active', label: 'In progress', hint: 'Issues in an active status' },
   { id: 'done', label: 'Just finished', hint: `The last ${RECENT_LIMIT} finished issues` },
   { id: 'new', label: 'Just added', hint: `The last ${RECENT_LIMIT} issues created` },
-  { id: 'canvas', label: 'On canvas', hint: 'Only issues on the canvas' },
+  { id: 'canvas', label: 'In view', hint: 'Issues in this view, drawn or folded away' },
+  { id: 'drawn', label: 'Displayed', hint: 'Only issues that the canvas draws now' },
 ];
 
 export interface FilterInput {
   nodes: WorkingNodes;
   config: ConfigDto;
-  /** Ids on the canvas, for the `canvas` filter. */
+  /** Ids in the view, for the `canvas` filter. */
   members: Set<string>;
+  /** Ids that the canvas draws now, for the `drawn` filter. Absent keeps nothing. */
+  displayed?: ReadonlySet<string>;
   limit?: number;
 }
 
@@ -70,6 +78,11 @@ export function filterMatcher(
   const limit = input.limit ?? RECENT_LIMIT;
 
   if (filter === 'canvas') return (node) => input.members.has(node.id);
+
+  if (filter === 'drawn') {
+    const displayed = input.displayed ?? new Set<string>();
+    return (node) => displayed.has(node.id);
+  }
 
   if (filter === 'active') {
     const active = new Set(

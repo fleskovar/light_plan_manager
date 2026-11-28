@@ -3370,6 +3370,22 @@ item becomes the active item.
   started, so a board several screens wide crosses in one gesture. Select a node
   to get resize handles: the size is saved with the view, and a subflow will not
   be dragged smaller than its contents.
+- **Reveal parent and children** — right-click a node for two entries. Each
+  entry acts on the node that you right-clicked, not on the whole selection.
+  Each entry writes the keys `members` and `layout` of the view file, then
+  selects a node, and the canvas moves to it.
+
+  | Entry | What it adds to the view | What it opens | What it selects |
+  | --- | --- | --- | --- |
+  | **Reveal parent** | The parent of the node. | The parent, and each collapsed member above it. | The parent. |
+  | **Reveal children** | The node and its direct children. Grandchildren are not added. | The node, and each collapsed member above it. | The node. |
+
+  The hint of **Reveal parent** gives the id of the parent. The hint of
+  **Reveal children** gives the number of children that the canvas does not
+  show now. In edit mode, a parent outside the active item makes its own
+  parent the active item, as a selection in the table does. A parent whose
+  type **Hierarchy display** draws as a badge appears as a badge on its
+  children, not as a frame.
 - **Editing a selection** — <kbd>Shift</kbd>-click or rubber-band as many issues
   as you like, then right-click *anywhere* — one of them, or the empty canvas —
   and the menu addresses all of them: **Change status**, **Assign to** (everyone
@@ -3694,9 +3710,38 @@ item becomes the active item.
   seconds). This applies to an issue that MCP, the CLI or another window
   creates or moves there. A branch with a hidden issue in it does not take new
   issues, so the issues you hid stay hidden. Quick filters answer the usual questions without typing — what is in
-  progress, what just finished, what was just added, what is on the canvas — and
+  progress, what just finished, what was just added, what is in the view, what
+  the canvas displays — and
   *Show down to* folds the tree to a level, so one click leaves the programmes
-  showing with their epics closed. Clicking a row moves the graph to it, and
+  showing with their epics closed.
+
+  The filter *In view* keeps each issue in the key `members` of the view file.
+  The filter *Displayed* keeps fewer issues: only the issues that the canvas
+  draws now, as a node or as a badge. An issue inside a collapsed node is in
+  the view, but it is not displayed. An issue outside the active item of edit
+  mode is not displayed either. A checked **View** box is faded for an issue
+  that is in the view but not displayed, and its tooltip gives the reason.
+
+  A click on the heading **View** sorts the rows by what the canvas shows. The
+  order is: drawn, badge, folded, outside the active item, not in the view.
+  The sort keeps the tree. Under each parent, a branch that holds a displayed
+  issue comes before a branch that holds none, even when the parent of that
+  branch is not displayed. A second click reverses the order.
+
+  A right-click on a row adds two entries to the menu of the canvas:
+
+  | Entry | What the list shows |
+  | --- | --- |
+  | **Reveal parent** | The parent of the row and all of its children. |
+  | **Reveal children** | The row and all of its children. |
+
+  Both entries clear the search, the quick filter and the facets, because each
+  of them can hide a child of the branch. The toolbar then shows the branch,
+  with **↑** to show the branch one level up and **✕** to show the whole board.
+  Use the **View** and **Tree** boxes of the branch to choose what the canvas
+  shows. The list holds the branch while the tab is open. The view file does
+  not store it. The same menu also has **Reveal parent on canvas** and
+  **Reveal children on canvas**, described under *Interaction*. Clicking a row moves the graph to it, and
   selecting anything anywhere scrolls this list to it and opens whatever it was
   folded inside. A double-click on a row opens the window of the issue, as a
   double-click on a node of the canvas does in read mode. A double-click in the

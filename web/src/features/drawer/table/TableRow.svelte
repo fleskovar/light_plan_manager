@@ -5,6 +5,11 @@
   import LazySelect from '$lib/ui/fields/LazySelect.svelte';
   import StatusChip from '$lib/ui/StatusChip.svelte';
   import TypeIcon from '$lib/ui/TypeIcon.svelte';
+  import {
+    VISIBILITY_LABEL,
+    isDisplayed,
+    type CanvasVisibility,
+  } from '$features/canvas/visibility.js';
   import { opensIssueWindow } from './open.js';
   import type { TableRow } from './rows.js';
 
@@ -18,6 +23,8 @@
     config: ConfigDto;
     selected: boolean;
     inView: boolean;
+    /** How the canvas of the tab shows the issue now. @see $features/canvas/visibility.ts */
+    canvasState: CanvasVisibility;
     /**
      * How much of what is *under* this issue is on the canvas — `null` for a
      * leaf, which has no subtree box at all.
@@ -49,6 +56,7 @@
     config,
     selected,
     inView,
+    canvasState,
     subtreeInView,
     columns,
     assignees,
@@ -192,7 +200,10 @@
     <input
       type="checkbox"
       checked={inView}
-      title={inView ? 'Remove from the canvas' : 'Add to the canvas'}
+      class:undrawn={inView && !isDisplayed(canvasState)}
+      title={inView
+        ? `${VISIBILITY_LABEL[canvasState]}. Click to remove from the canvas`
+        : 'Not in the view. Click to add to the canvas'}
       aria-label="On the canvas"
       onclick={(event) => event.stopPropagation()}
       onchange={() => ontoggleMembership(row.node.id, false)}
@@ -306,6 +317,12 @@
      box in the accent colour, close to a ticked box, so it is grey here. */
   .member input:indeterminate {
     accent-color: var(--ink-faint);
+  }
+
+  /* In the view, but the canvas does not draw it now: folded away, or outside
+     the active item of edit mode. The tooltip names the reason. */
+  .member input.undrawn {
+    opacity: 0.45;
   }
 
   .flag {

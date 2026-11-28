@@ -57,6 +57,12 @@ export interface RowOptions {
    * at every level independently, never flattened.
    */
   compare?: (a: NodeDto, b: NodeDto) => number;
+  /**
+   * The id of one document whose branch the table shows. The walk then starts
+   * at that document, at depth 0, instead of at the roots of `kind`. An id
+   * that the board does not hold gives no rows. Absent walks every root.
+   */
+  root?: string;
 }
 
 function matches(node: NodeDto, needle: string): boolean {
@@ -125,6 +131,12 @@ export function buildRows(
     if (!show) rows.splice(i, 1);
     return show;
   };
+
+  if (options.root !== undefined) {
+    const root = nodes[options.root];
+    if (root) walk(root, 0);
+    return rows;
+  }
 
   for (const root of [...rootsOf(nodes, kind, index)].sort(compare)) {
     walk(root, 0);

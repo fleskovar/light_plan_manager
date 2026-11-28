@@ -1,7 +1,7 @@
 import type { IssueDto, NodeDto, ResourceDto } from '$shared';
 import type { Shell } from '$lib/app/shell.svelte.js';
 import { childTypes } from '$lib/board/links.js';
-import { ancestorsOf, orderedTree } from '$lib/board/selectors.js';
+import { ancestorsOf, childrenOf, orderedTree } from '$lib/board/selectors.js';
 import type { MenuEntry, MenuItem } from '$lib/ui/menu/types.js';
 import {
   addUpstream,
@@ -19,7 +19,11 @@ import {
 } from '$lib/workspace/mutations.js';
 import type { Workspace } from '$lib/workspace/workspace.svelte.js';
 import type { RemoteState } from '$features/drawer/remote/remote.svelte.js';
+import { reveal, revealChildren, revealParent } from './reveal.js';
 import { canEnter, creatableTypes } from './scope.js';
+import { isDisplayed, workspaceVisibility } from './visibility.js';
+
+export { reveal };
 
 /** The registry's container type. @see src/core/model/types.ts */
 const TEMPLATE_FOLDER = 'folder';
@@ -44,6 +48,12 @@ export interface MenuContext {
   /** Where the click happened, in canvas coordinates, for placing new nodes. */
   at?: { x: number; y: number };
   onarrange?: () => void;
+  /**
+   * The surface that opened the menu. The default is `canvas`. The table
+   * passes `list`, and the reveal entries then say that they act on the canvas,
+   * because the table adds reveal entries of its own.
+   */
+  where?: 'canvas' | 'list';
   /**
    * Present in edit mode only. The canvas supplies these actions, and the
    * menus then offer them. In read mode the field is absent, and the menus
@@ -387,6 +397,38 @@ function upstreamEntries(context: MenuContext, node: NodeDto): MenuEntry[] {
   ];
 }
 
+/**
+ * **Reveal parent** and **Reveal children**: put the relatives of one document
+ * on the canvas (see `reveal.ts`). Both entries act on the document that was
+ * right-clicked, never on the whole selection.
+ *
+ * The hint of **Reveal parent** names the parent. The hint of **Reveal
+ * children** counts the children that the canvas does not show now.
+ */
+export function revealEntries(context: MenuContext, node: NodeDto): MenuEntry[] {
+  const { workspace } = context;
+  const suffix = context.where === 'list' ? ' on canvas' : '';
+  const parent = node.parentId ? workspace.node(node.parentId) : undefined;
+  const children = childrenOf(workspace.nodes, node.id, workspace.index);
+  const visibility = children.length ? workspaceVisibility(workspace) : new Map();
+  const hidden = children.filter((child) => !isDisplayed(visibility.get(child.id))).length;
+
+  return [
+    {
+      label: `Reveal parent${suffix}`,
+      hint: parent ? parent.id : 'No parent',
+      disabled: !parent,
+      onSelect: () => void revealParent(workspace, node.id),
+    },
+    {
+      label: `Reveal children${suffix}`,
+      hint: !children.length ? 'No children' : hidden ? `${hidden} hidden` : 'All shown',
+      disabled: !children.length,
+      onSelect: () => void revealChildren(workspace, node.id),
+    },
+  ];
+}
+
 export function nodeMenu(context: MenuContext, id: string): MenuEntry[] {
   const { workspace, shell } = context;
   const node = workspace.node(id);
@@ -405,6 +447,8 @@ export function nodeMenu(context: MenuContext, id: string): MenuEntry[] {
     // menu says how many before it offers anything.
     ...(selected.length > 1 ? [selectionHeading(selected)] : []),
     ...editNodeEntries(context, node),
+    ...revealEntries(context, node),
+    { separator: true },
     {
       label: 'Add new…',
       items: children,
@@ -478,20 +522,6 @@ export interface EdgeMenuTarget {
   target?: string;
   /** Every dependency the edge stands for. */
   links?: { from: string; to: string }[];
-}
-
-/**
- * Open every collapsed member above `id`, so the canvas draws `id`, and
- * select it. The chevron of each node writes the same key `collapsed`.
- */
-export function reveal(workspace: Workspace, id: string): void {
-  const members = new Set(workspace.members);
-  for (const ancestor of ancestorsOf(workspace.nodes, id)) {
-    if (members.has(ancestor.id) && workspace.isCollapsed(ancestor.id)) {
-      workspace.toggleCollapsed(ancestor.id);
-    }
-  }
-  workspace.selection.focus(id);
 }
 
 /**
