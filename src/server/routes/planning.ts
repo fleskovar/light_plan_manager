@@ -1,5 +1,12 @@
 import type { BoardPaths } from '../../core/index.js';
-import { findResource, planningOf, setPlanning, simulateQueue } from '../../core/index.js';
+import {
+  findResource,
+  planningOf,
+  queueExcludedOf,
+  setPlanning,
+  setQueueExcluded,
+  simulateQueue,
+} from '../../core/index.js';
 import type { Planning, QueueSequenceDto } from '../../shared/index.js';
 import { toQueueSequence } from '../../sync/dto.js';
 import { pullBeforeWrite } from '../git.js';
@@ -20,6 +27,11 @@ import type { Router } from '../http/router.js';
  * Like a flag it is written straight through rather than queued in a view: it
  * is board config, not a change to the plan, and `setPlanning` touches no
  * document.
+ *
+ * `PUT /api/queue/excluded` replaces the list of issues that the queue does not
+ * offer. The body is `{ "ids": ["LP-3", "LP-9"] }`. `setQueueExcluded` writes
+ * the list to the key `queue_excluded` in `.lpm/config.yml`, and touches no
+ * document. The response holds the list in force afterwards.
  */
 export function planningRoutes(router: Router, paths: BoardPaths): void {
   router.get('/api/queue', ({ res, query }) => {
@@ -42,5 +54,17 @@ export function planningRoutes(router: Router, paths: BoardPaths): void {
     const result = setPlanning(paths, body.planning);
     const planning: Planning = planningOf(readBoard(paths).config);
     sendJson(res, 200, { planning, changed: result.changed });
+  });
+
+  router.put('/api/queue/excluded', async ({ req, res }) => {
+    const body = await readJson<{ ids?: unknown }>(req);
+    const ids = body.ids;
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+      throw new HttpError(400, 'ids must be a list of issue ids');
+    }
+    pullBeforeWrite(paths);
+    const result = setQueueExcluded(paths, ids);
+    const queueExcluded = [...queueExcludedOf(readBoard(paths).config)];
+    sendJson(res, 200, { queueExcluded, changed: result.changed });
   });
 }

@@ -35,11 +35,14 @@ export interface AppliedRollup extends IssueRollup {
 
 function note(rollup: IssueRollup, board: LoadedBoard): { heading: string; text: string } {
   const closing = isTerminalStatus(board.config, rollup.to);
+  const reopening = isTerminalStatus(board.config, rollup.from);
   return {
     heading: `status rolled up: ${rollup.from} → ${rollup.to}`,
     text: closing
       ? 'Every issue inside it is finished.'
-      : 'There is open work inside it again.',
+      : reopening
+        ? 'There is open work inside it again.'
+        : 'Work inside it has started.',
   };
 }
 

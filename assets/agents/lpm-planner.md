@@ -250,6 +250,17 @@ The short version:
   `relatedFiles` and the reviewer in `assignee`. Make the waiting work depend
   on the review.
 
+### Consultations
+
+A consultation asks a senior developer or engineer numbered questions before
+the work can be planned or started. Its type sets `questions: true`, for
+example `consultation` in the Scrum template. The web app shows each question
+with its options as buttons, and the person writes the answers there. Load the
+`lpm-consultations` skill before you write one. Write one question for each
+open decision, with the reason, the exact answer that you need, the options
+with their pros and cons, and your recommendation. Leave each section "Answer"
+empty, and make the work that waits for the answers depend on the consultation.
+
 ### Point every ticket at the files it is about
 
 `relatedFiles` is a list of paths, written on the issue, that a developer's brief

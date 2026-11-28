@@ -8,6 +8,7 @@ import type { TaskCandidate, TaskOptions, TaskRoute } from './tasks.js';
 import {
   blockersOf,
   effortOf,
+  isExcludedFromQueue,
   isParked,
   nextTasks,
   resumableTasks,
@@ -84,6 +85,8 @@ export type SkipReason =
   | 'squad'
   /** In a period somebody switched off. Asked for with `includeParked`. */
   | 'parked'
+  /** Under an issue that the key `queue_excluded` lists, or listed itself. */
+  | 'excluded'
   /** Waiting on work this run never finished. */
   | 'blocked'
   /** Reachable and ready — only possible when `limit` cut the run short. */
@@ -210,6 +213,7 @@ function classify(
   // Ahead of 'blocked': parked work was never a candidate, so saying what it is
   // waiting on would answer a question the queue never got as far as asking.
   if (!options.includeParked && isParked(board, issue)) return skip('parked');
+  if (isExcludedFromQueue(board, issue)) return skip('excluded');
 
   const blockedBy = blockersOf(board, issue);
   return blockedBy.length ? skip('blocked', blockedBy) : skip('ready');

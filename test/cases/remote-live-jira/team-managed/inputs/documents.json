@@ -12,14 +12,14 @@
     {
       "type": "program",
       "title": "Payments",
-      "status": "backlog",
+      "status": "in_progress",
       "body": "The remote root: nothing above it, so it is filed with no parent at all."
     },
     {
       "type": "epic",
       "title": "Card payments",
       "parent": "Payments",
-      "status": "backlog",
+      "status": "in_progress",
       "body": "Depth 1. Beyond Jira's native reach on a leaf anchor, so its parent rides the managed block."
     },
     {

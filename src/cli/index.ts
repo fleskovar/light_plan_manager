@@ -7,6 +7,7 @@ import * as comment from './commands/comment.js';
 import * as config from './commands/config.js';
 import * as projects from './commands/projects.js';
 import * as store from './commands/store.js';
+import * as worktree from './commands/worktree.js';
 import * as convert from './commands/convert.js';
 import * as copy from './commands/copy.js';
 import * as experimental from './commands/experimental.js';
@@ -27,6 +28,7 @@ import * as period from './commands/period.js';
 import * as planning from './commands/planning.js';
 import * as profile from './commands/profile.js';
 import * as queue from './commands/queue.js';
+import * as questions from './commands/questions.js';
 import * as remote from './commands/remote.js';
 import * as rm from './commands/rm.js';
 import * as set from './commands/set.js';
@@ -69,6 +71,7 @@ const commands: Record<string, Command> = {
   team,
   template,
   library,
+  questions,
   queue,
   remote,
   git,
@@ -76,6 +79,7 @@ const commands: Record<string, Command> = {
   experimental,
   config,
   store,
+  worktree,
   projects,
   ui,
   export: exportBoard,
@@ -99,6 +103,8 @@ const aliases: Record<string, string> = {
   context: 'instructions',
   roster: 'team',
   web: 'ui',
+  worktrees: 'worktree',
+  wt: 'worktree',
   update: 'set',
   breakdown: 'split',
   duplicate: 'copy',
@@ -109,6 +115,7 @@ const aliases: Record<string, string> = {
   note: 'comment',
   lib: 'library',
   docs: 'library',
+  question: 'questions',
   // Deliberately no `unflag` alias: `lpm unflag LP-3` would read as "clear it"
   // and would in fact raise one, because the id is the first positional.
   block: 'flag',
@@ -138,13 +145,15 @@ const summaries: Record<string, string> = {
   team: 'Show the roster and how loaded everyone is',
   template: 'Reusable pieces of plan: the registry, and putting one on the board',
   library: 'Markdown documents beside the board: prompts, summaries, requirements',
-  queue: 'Predict the work queue, or drain it with the pi coding agent',
+  questions: 'List and answer the questions of a consultation',
+  queue: 'Predict the work queue, drain it with an agent, or exclude part of the plan',
   remote: 'Push and pull a board\'s remotes, and settle sync conflicts',
   git: 'Share the board through git: pull before every change, push after',
   check: 'Validate the board; --fix repairs what it can',
   experimental: 'Turn the unfinished features on or off, and install their packages',
   config: 'Show and change your user settings, such as the central store',
   store: 'Show where the board is stored; move it to or from the central store; back it up and restore it',
+  worktree: "Use the main checkout's board from a git worktree; copy a board and merge it back",
   projects: 'List every project that lpm worked on, on this computer',
   ui: 'Open the board in a web browser',
   export: 'Publish the board as a static site anyone can open',

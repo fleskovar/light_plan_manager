@@ -211,6 +211,7 @@ examples:
 | --- | --- |
 | An epic, a feature, a user story, a task, a bug, a test, a research issue or a sub-task | `lpm-writing-items` |
 | A review request, or the decision of a review | `lpm-writing-reviews` |
+| A consultation: numbered questions for a senior developer or engineer, with options and a recommendation | `lpm-consultations` |
 
 ### Comments
 

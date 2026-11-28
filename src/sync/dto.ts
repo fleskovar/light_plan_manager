@@ -16,11 +16,13 @@ import {
   depthOfType,
   hasPeriods,
   planningOf,
+  queueExcludedOf,
   hasResources,
   hasSquads,
   hierarchyFor,
   isActiveStatus,
   isAtomicType,
+  isQuestionsType,
   isGenericType,
   isTemplateRoot,
   typesFor,
@@ -82,6 +84,7 @@ function toTypes(config: BoardConfig): Record<string, TypeDto> {
         attributes: toAttributes(def),
         generic: kind === 'resource' && isGenericType(config, name),
         atomic: kind === 'issue' && isAtomicType(config, name),
+        questions: kind === 'issue' && isQuestionsType(config, name),
       };
     }
   }
@@ -117,6 +120,7 @@ export function toConfig(board: LoadedBoard): ConfigDto {
     priorityAttribute: config.priority_attribute,
     effortAttribute: config.effort_attribute,
     planning: planningOf(config),
+    queueExcluded: [...queueExcludedOf(config)],
   };
 }
 

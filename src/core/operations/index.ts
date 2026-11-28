@@ -8,10 +8,13 @@
  * profile they run under (profile). `planning` switches the board between
  * planning with its periods and working as one queue — a config edit, never a
  * document edit. `experimental` writes the key that shows the unfinished
- * features, in the same way. `config-edit` changes the types, the statuses and the
+ * features, in the same way. `queue-excluded` writes the key that lists the
+ * issues the queue does not offer, in the same way. `config-edit` changes the types, the statuses and the
  * attributes that `.lpm/config.yml` declares, and rewrites every document that
  * holds a renamed name. `library` adds, edits and deletes the markdown
- * documents in `.lpm/library/`, under the same lock. `board-template` saves a config as a template for new
+ * documents in `.lpm/library/`, under the same lock. `worktree` links a git
+ * worktree to the board of its main checkout, copies a board into a worktree,
+ * and merges the copy back. `board-template` saves a config as a template for new
  * boards; it writes the user folder and never a board.
  * Each validates its inputs up front and only then touches the filesystem, so
  * a rejected operation leaves nothing half-written. The ones that add, remove,
@@ -49,6 +52,8 @@ export * from './library.js';
 export * from './link.js';
 export * from './move.js';
 export * from './planning.js';
+export * from './queue-excluded.js';
+export * from './questions.js';
 export * from './project-index.js';
 export * from './relocate.js';
 export * from './backup.js';
@@ -58,3 +63,4 @@ export * from './retype.js';
 export * from './rollup.js';
 export * from './update.js';
 export * from './user.js';
+export * from './worktree.js';

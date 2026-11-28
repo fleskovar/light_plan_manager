@@ -11,23 +11,28 @@
  * says "backlog" — the plan and the work saying different things about the same
  * fact.
  *
- * Four rules, and the roll-up is wrong without any of them:
+ * Five rules decide the status of a parent:
  *
- *   - **`terminal: true` is what "done" means.** The board declares its end
- *     states in `.lpm/config.yml` and nothing here knows the word "done". A
- *     board whose end state is `shipped`, or which has two of them, rolls up
- *     exactly the same way.
- *   - **Which end state, when there is a choice.** A parent closes into the
- *     status its children agree on — five cancelled stories close a cancelled
- *     feature — and into the board's *first* terminal status when they do not.
- *   - **A parent already closed is left alone.** Closing a container is a
- *     statement about its contents (`hasOpenWork` in `blocking.ts` reads it that
- *     way), so re-deriving which end state it should have would overwrite a
- *     deliberate `cancelled` with `done` for nothing.
- *   - **Reopening only ever touches a parent that is closed.** A feature in
- *     `backlog` whose stories are half-started is not wrong, and dragging it
- *     forward would churn every ancestor on the board every time anybody moved
- *     a card. Only the contradiction is corrected: closed, with open work in it.
+ *   - **`terminal: true` means "done".** The board declares its end states in
+ *     `.lpm/config.yml`, and no code here tests the word "done". A board whose
+ *     end state is `shipped`, or which has two end states, rolls up the same way.
+ *   - **A parent closes into the end state that its children agree on.** Five
+ *     cancelled stories close a cancelled feature. When the children hold
+ *     different end states, the parent closes into the first terminal status.
+ *   - **A parent that is already closed keeps its end state.** The roll-up does
+ *     not overwrite a deliberate `cancelled` with `done`.
+ *   - **A parent starts when work inside it starts.** A child is "begun" when
+ *     its status is active or terminal. When one child is begun and the parent
+ *     is neither active nor terminal, the parent moves to the first active
+ *     status. A parent that is already active keeps its status, so a feature
+ *     in `in_review` does not go back to `in_progress`.
+ *   - **A closed parent with open work inside it reopens.** It moves to the
+ *     first active status when one child is begun, and to the default status
+ *     when no child is begun.
+ *
+ * The roll-up does not move a parent backwards from an active status. A
+ * feature in `in_progress` whose stories all went back to `backlog` keeps
+ * `in_progress`, because a person can start a container by hand.
  *
  * Imports nothing, so it compiles for Node and for the browser alike.
  */
@@ -91,11 +96,19 @@ export function rolledUpStatus(
     return target && target !== current ? target : null;
   }
 
-  // Open work inside. Only a parent claiming to be finished is contradicted.
-  if (!rules.isTerminal(current)) return null;
+  // Open work inside. A child is begun when it is active or finished.
   const begun = children.some((status) => rules.isTerminal(status) || rules.isActive(status));
-  const target = (begun ? rules.activeStatus : null) ?? rules.defaultStatus;
-  return target !== current ? target : null;
+
+  if (rules.isTerminal(current)) {
+    // A closed parent with open work inside it reopens.
+    const target = (begun ? rules.activeStatus : null) ?? rules.defaultStatus;
+    return target !== current ? target : null;
+  }
+
+  // An open parent starts when the work inside it starts. A parent that is
+  // already active keeps the active status that it holds.
+  if (!begun || rules.isActive(current) || !rules.activeStatus) return null;
+  return rules.activeStatus !== current ? rules.activeStatus : null;
 }
 
 /**

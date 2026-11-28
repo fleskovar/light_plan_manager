@@ -1,5 +1,16 @@
 import type { BoardPaths, LoadedBoard } from '../core/index.js';
-import { BOARD_ENV_VAR, BoardError, describePull, findBoardPaths, loadBoard, pullBoard } from '../core/index.js';
+import {
+  BOARD_ENV_VAR,
+  BoardError,
+  boardOfCheckout,
+  checkoutFolder,
+  describePull,
+  findBoardPaths,
+  loadBoard,
+  mainCheckoutOf,
+  pullBoard,
+  samePath,
+} from '../core/index.js';
 import { err, yellow } from './ui.js';
 
 /**
@@ -8,10 +19,29 @@ import { err, yellow } from './ui.js';
  */
 export function noBoardFound(...hints: string[]): BoardError {
   return new BoardError('No light-plan board found here or in any parent folder', [
+    ...worktreeHints(process.cwd()),
     'Run `lpm init` to create one.',
     `Or set ${BOARD_ENV_VAR} to a .lpm folder to work on it from anywhere.`,
     ...hints,
   ]);
+}
+
+/**
+ * The two ways to give a git worktree a board, when `dir` is in a worktree
+ * whose main checkout has a board. Empty otherwise.
+ */
+export function worktreeHints(dir: string): string[] {
+  try {
+    const checkout = checkoutFolder(dir);
+    const main = mainCheckoutOf(checkout);
+    if (main === null || samePath(main, checkout) || boardOfCheckout(main).kind === 'none') return [];
+    return [
+      `This folder is a git worktree of ${main}, which has a board.`,
+      'Run `lpm worktree link` to work on that board from here, or `lpm worktree copy` to work on a copy.',
+    ];
+  } catch {
+    return [];
+  }
 }
 
 /** Whether this process has already said why it could not pull. */

@@ -83,6 +83,13 @@ export interface BoardPaths {
   lockPath: string;
   /** The generated index of every document, at the top of the board folder. */
   indexPath: string;
+  /**
+   * The checkout folder whose `.lpm/config.yml` holds the key `linked_project`,
+   * when the command reached this board through that link. Absent otherwise.
+   * `root` is then the linked project folder, not this checkout.
+   * @see docs/worktrees.md
+   */
+  linkedFrom?: string;
 }
 
 /**
@@ -172,11 +179,21 @@ export const BACKUPS_DIR = '.lpm_backups';
 export const PROJECT_FILE = 'project.json';
 
 /**
- * The central board folder that a `config.yml` points at, or null when the
- * file is missing or holds a board config. A relative value resolves from the
- * folder that holds the file.
+ * The key in `<checkout>/.lpm/config.yml` that makes the file a worktree link.
+ * The value is the absolute path of another project folder, usually the main
+ * checkout of the same git repository. Every command in the checkout then uses
+ * the board of that project. `lpm worktree link` writes the key. A file with
+ * this key holds no board config.
+ * @see docs/worktrees.md
  */
-export function readStorePointer(configPath: string): string | null {
+export const LINK_KEY = 'linked_project';
+
+/**
+ * The path in the key `key` of a pointer file, or null when the file is
+ * missing or does not hold the key. A relative value resolves from the folder
+ * that holds the file.
+ */
+function readPathKey(configPath: string, key: string): string | null {
   let text: string;
   try {
     text = readFileSync(configPath, 'utf8');
@@ -184,7 +201,7 @@ export function readStorePointer(configPath: string): string | null {
     return null;
   }
   // A board config never holds the key, so most files stop at this test.
-  if (!new RegExp(`^${STORE_KEY}\\s*:`, 'm').test(text)) return null;
+  if (!new RegExp(`^${key}\\s*:`, 'm').test(text)) return null;
   let parsed: unknown;
   try {
     parsed = parseYaml(text);
@@ -192,9 +209,26 @@ export function readStorePointer(configPath: string): string | null {
     return null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const value = (parsed as Record<string, unknown>)[STORE_KEY];
+  const value = (parsed as Record<string, unknown>)[key];
   if (typeof value !== 'string' || !value.trim()) return null;
   return path.resolve(path.dirname(configPath), expandHome(value.trim()));
+}
+
+/**
+ * The central board folder that a `config.yml` points at, or null when the
+ * file is missing or holds a board config. A relative value resolves from the
+ * folder that holds the file.
+ */
+export function readStorePointer(configPath: string): string | null {
+  return readPathKey(configPath, STORE_KEY);
+}
+
+/**
+ * The project folder that a worktree link in `config.yml` names (the key
+ * `linked_project`), or null when the file is missing or holds no link.
+ */
+export function readProjectLink(configPath: string): string | null {
+  return readPathKey(configPath, LINK_KEY);
 }
 
 /** The project folder that `project.json` in a central board folder names, or null. */
@@ -213,9 +247,16 @@ export function readProjectPath(lpmDir: string): string | null {
  * When `lpmDir/config.yml` is a pointer, the board is the central board folder
  * that it names. A pointer to a folder without a board, or to another pointer,
  * throws: a command must not fall back to another board.
+ *
+ * When `lpmDir/config.yml` holds the key `linked_project`, the board is the
+ * board of that project, and `root` becomes that project folder. The result
+ * then names the checkout in `linkedFrom`.
  */
 export function resolveBoardDir(lpmDir: string, root: string): BoardPaths {
   const pointerFile = path.join(lpmDir, CONFIG_FILE);
+  const linked = readProjectLink(pointerFile);
+  if (linked !== null) return { ...resolveLinkedProject(pointerFile, linked), linkedFrom: path.resolve(root) };
+
   const target = readStorePointer(pointerFile);
   if (target === null) return boardPathsAt(lpmDir, { root });
 
@@ -232,6 +273,29 @@ export function resolveBoardDir(lpmDir: string, root: string): BoardPaths {
     ]);
   }
   return boardPathsAt(target, { root });
+}
+
+/**
+ * The board of the project folder `project`, which the worktree link in
+ * `linkFile` names. The board of that project can be local or central. A link
+ * to a folder without `.lpm/config.yml`, or to another link, throws: a command
+ * must not fall back to another board.
+ */
+function resolveLinkedProject(linkFile: string, project: string): BoardPaths {
+  const targetLpm = path.join(project, LPM_DIR);
+  const targetConfig = path.join(targetLpm, CONFIG_FILE);
+  if (!existsSync(targetConfig)) {
+    throw new BoardError(`The worktree link in ${linkFile} names ${project}, which holds no board.`, [
+      `There is no ${path.join(LPM_DIR, CONFIG_FILE)} in ${project}.`,
+      'Run `lpm worktree link --to <project>` with the folder that holds the board, or `lpm worktree unlink`.',
+    ]);
+  }
+  if (readProjectLink(targetConfig) !== null) {
+    throw new BoardError(`The worktree link in ${linkFile} names ${project}, which holds another link.`, [
+      `A link must name a project folder with its own board. Name that folder in the key ${LINK_KEY}.`,
+    ]);
+  }
+  return resolveBoardDir(targetLpm, project);
 }
 
 /**

@@ -28,10 +28,27 @@ describe('applyStatusRollup', () => {
     expect(statusOf(nodes, 'E')).toBe('done');
   });
 
-  it('leaves a container with open work alone', () => {
-    const nodes = sampleBoard();
+  it('leaves a container alone when no work inside it has started', () => {
+    const nodes = board(
+      issue('E', 'epic', null),
+      issue('F', 'feature', 'E'),
+      issue('S1', 'user_story', 'F'),
+      issue('S2', 'user_story', 'F'),
+    );
     expect(applyStatusRollup(nodes, 'S1', config)).toEqual([]);
-    expect(statusOf(nodes, 'F1')).toBe('backlog');
+    expect(statusOf(nodes, 'F')).toBe('backlog');
+  });
+
+  it('starts the containers when a story starts', () => {
+    const nodes = board(
+      issue('E', 'epic', null),
+      issue('F', 'feature', 'E'),
+      issue('S1', 'user_story', 'F', { status: 'in_progress' }),
+      issue('S2', 'user_story', 'F'),
+    );
+    expect(applyStatusRollup(nodes, 'S1', config)).toEqual(['F', 'E']);
+    expect(statusOf(nodes, 'F')).toBe('in_progress');
+    expect(statusOf(nodes, 'E')).toBe('in_progress');
   });
 
   it('agrees with itself whether or not an index is passed', () => {
@@ -50,8 +67,8 @@ describe('applyChange', () => {
     const nodes = sampleBoard();
     applyChange(nodes, finish('S2'), config);
     expect(statusOf(nodes, 'F1')).toBe('done');
-    // The other feature still has open work, so the epic stays open.
-    expect(statusOf(nodes, 'E')).toBe('backlog');
+    // The other feature still has open work, so the epic starts and stays open.
+    expect(statusOf(nodes, 'E')).toBe('in_progress');
   });
 
   it('reopens a container when work inside it is reopened', () => {

@@ -85,6 +85,12 @@ export class Shell {
    * should inherit on pull.
    */
   queueFor = $state<string | null>(null);
+  /**
+   * The issue of the hierarchy that the queue panel is narrowed to, for example
+   * one epic: an issue id, or null for the whole board. Kept here for the same
+   * reason as `queueFor`.
+   */
+  queueUnder = $state<string | null>(null);
 
   openMenu(event: MouseEvent, entries: MenuEntry[]): void {
     event.preventDefault();

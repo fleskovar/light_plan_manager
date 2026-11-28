@@ -73,7 +73,7 @@ an existing board. Neither ever overwrites a file that is already there without
 `--force`: an edited layout is worth more than the starter it grew from.
 
 The package ships starters for `default`, `epic`, `feature`, `user_story`, `bug`,
-`test`, `review`, `research`, `sub_task` (the scrum hierarchy) and `story`,
+`test`, `review`, `research`, `consultation`, `sub_task` (the scrum hierarchy) and `story`,
 `task` (the kanban one). A declared type with no starter — `program`, say — falls
 through to `default.md`, which is the fallback doing its job rather than a gap.
 

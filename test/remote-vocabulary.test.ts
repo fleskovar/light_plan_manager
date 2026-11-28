@@ -140,6 +140,7 @@ describe('the draft a shipped template gets', () => {
       test: 'Task',
       review: 'Task',
       research: 'Task',
+      consultation: 'Task',
       sub_task: 'Sub-task',
     });
     expect(statuses).toEqual({

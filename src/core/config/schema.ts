@@ -36,6 +36,7 @@ const typeSchema = z.object({
   body: z.string().default(''),
   generic: z.boolean().optional(),
   atomic: z.boolean().optional(),
+  questions: z.boolean().optional(),
 });
 
 const statusSchema = z.object({
@@ -158,6 +159,10 @@ const rawConfigSchema = z.object({
   // Show the features that are not finished yet. Absent means off.
   // @see operations/experimental.ts
   experimental: z.boolean().optional(),
+
+  // The ids of the issues that the queue does not offer, with every issue
+  // inside them. Absent means an empty list. @see operations/queue-excluded.ts
+  queue_excluded: z.array(z.string().min(1)).optional(),
 });
 
 type RawConfig = z.infer<typeof rawConfigSchema>;
@@ -284,11 +289,13 @@ function checkOptionalNamespace(
 /**
  * A type flag that means something in exactly one namespace. `generic` describes
  * a pool of people and means nothing outside the roster; `atomic` describes a
- * unit of work and means nothing outside the issue tree. Declaring one where
- * nothing will ever read it is a typo, not a harmless extra key.
+ * unit of work and means nothing outside the issue tree. `questions` says that
+ * the body of an issue holds a question set, so it means nothing outside the
+ * issue tree either. Declaring one where nothing will ever read it is a typo,
+ * not a harmless extra key.
  */
 function checkTypeFlag(
-  flag: 'generic' | 'atomic',
+  flag: 'generic' | 'atomic' | 'questions',
   owner: NodeKind,
   kind: DeclaredKind,
   types: RawConfig['issue_types'],
@@ -427,6 +434,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
   if (usesPeriods) {
     checkTypeFlag('generic', 'resource', 'period', raw.period_types ?? {}, errors);
     checkTypeFlag('atomic', 'issue', 'period', raw.period_types ?? {}, errors);
+    checkTypeFlag('questions', 'issue', 'period', raw.period_types ?? {}, errors);
   }
   // The catch-all period new issues fall into (`lpm init` writes it). Only the
   // shape is checked here — whether the document exists is the board's
@@ -442,11 +450,13 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
   const usesResources = checkOptionalNamespace('resource', raw, hierarchies.resource, errors);
   if (usesResources) {
     checkTypeFlag('atomic', 'issue', 'resource', raw.resource_types ?? {}, errors);
+    checkTypeFlag('questions', 'issue', 'resource', raw.resource_types ?? {}, errors);
   }
   const usesSquads = checkOptionalNamespace('squad', raw, hierarchies.squad, errors);
   if (usesSquads) {
     checkTypeFlag('generic', 'resource', 'squad', raw.squad_types ?? {}, errors);
     checkTypeFlag('atomic', 'issue', 'squad', raw.squad_types ?? {}, errors);
+    checkTypeFlag('questions', 'issue', 'squad', raw.squad_types ?? {}, errors);
   }
 
   // Ids from different namespaces must never collide...
@@ -549,6 +559,7 @@ export function parseConfigText(text: string): ConfigResult {
       git_sync: raw.git_sync ?? null,
       planning: raw.planning ?? 'periods',
       experimental: raw.experimental === true,
+      queue_excluded: [...new Set(raw.queue_excluded ?? [])],
     },
     errors: [],
   };

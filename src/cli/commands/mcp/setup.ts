@@ -34,6 +34,9 @@ export function run(args: string[]): number {
 
   const paths = findBoardPaths(values.root);
   if (!paths) throw noBoardFound('Or pass --root <path>.');
+  // The checkout that the MCP config belongs to. In a linked worktree, that
+  // is the worktree: the server started there follows the link to the board.
+  const checkout = paths.linkedFrom ?? paths.root;
   if (values.file && values.output) {
     throw new BoardError('Pass one of --file and --output', [
       '--file merges into an existing config; --output writes a new one.',
@@ -44,7 +47,7 @@ export function run(args: string[]): number {
   const name = values.name ?? DEFAULT_SERVER_NAME;
   const entry = buildEntry({
     onPath,
-    root: paths.root,
+    root: checkout,
     user: values.user,
     profile: values.profile,
     readOnly: values['read-only'] === true,
@@ -55,7 +58,7 @@ export function run(args: string[]): number {
   const merging = values.file !== undefined;
   const target = merging
     ? path.resolve(values.file!)
-    : path.resolve(values.output ?? defaultConfigPath(paths.root));
+    : path.resolve(values.output ?? defaultConfigPath(checkout));
   const config = readConfig(merging ? target : null);
   const { data, replaced } = mergeEntry(config, name, entry, values.force === true);
 
@@ -92,6 +95,6 @@ export function run(args: string[]): number {
     out();
   }
   out(dim('Restart your agent host to pick it up.'));
-  out(dim(`Check it with: ${cyan('lpm mcp --root ' + paths.root)}`));
+  out(dim(`Check it with: ${cyan('lpm mcp --root ' + checkout)}`));
   return 0;
 }

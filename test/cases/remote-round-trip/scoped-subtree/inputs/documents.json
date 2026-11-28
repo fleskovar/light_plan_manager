@@ -8,21 +8,21 @@
       "type": "program",
       "title": "Payments",
       "body": "The scope root. Everything below it is mirrored; nothing above it is.",
-      "status": "backlog"
+      "status": "in_progress"
     },
     {
       "type": "epic",
       "title": "Card payments",
       "parent": "Payments",
       "body": "Level two. Its parent is one hop up.",
-      "status": "backlog"
+      "status": "in_progress"
     },
     {
       "type": "feature",
       "title": "Refunds",
       "parent": "Card payments",
       "body": "Level three: deeper than any flat tracker can hold natively.",
-      "status": "backlog"
+      "status": "in_progress"
     },
     {
       "type": "user_story",

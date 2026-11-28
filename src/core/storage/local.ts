@@ -1,9 +1,10 @@
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from './atomic.js';
 import type { BoardPaths } from './paths.js';
 import { isCentralBoard } from './central.js';
 import { CREDENTIALS_FILE, LOCAL_FILE, LOCK_FILE, PROJECT_FILE, expandHome } from './paths.js';
+import { WORKTREE_FILE } from './worktree.js';
 
 /**
  * Per-checkout settings, kept in `.lpm/local.json` and deliberately not
@@ -90,7 +91,12 @@ const CREDENTIALS_PATTERN = 'remotes/*/credentials*';
  * precedes it. One source of truth so the heal (`ensureLocalIgnored`) and the
  * check (`checkGitignore`) cannot drift about what belongs in the file.
  */
-const IGNORED_ENTRIES: ReadonlyArray<{ comment: string; entries: string[]; centralOnly?: boolean }> = [
+const IGNORED_ENTRIES: ReadonlyArray<{
+  comment: string;
+  entries: string[];
+  /** The group applies only to the boards for which this returns true. Absent: every board. */
+  appliesTo?: (paths: BoardPaths) => boolean;
+}> = [
   { comment: '# Per-checkout settings (current user)', entries: [LOCAL_FILE] },
   {
     comment: '# Remote credentials (never commit these)',
@@ -104,13 +110,19 @@ const IGNORED_ENTRIES: ReadonlyArray<{ comment: string; entries: string[]; centr
     // Only a central board has the file, so a local board is not asked for it.
     comment: '# The project folder of this central board (different on each computer)',
     entries: [PROJECT_FILE],
-    centralOnly: true,
+    appliesTo: isCentralBoard,
+  },
+  {
+    // Only a board that `lpm worktree copy` wrote has the file.
+    comment: '# The copy record of `lpm worktree copy` (paths of this computer)',
+    entries: [WORKTREE_FILE],
+    appliesTo: (paths) => existsSync(path.join(paths.lpmDir, WORKTREE_FILE)),
   },
 ];
 
 /** The groups that this board must ignore. */
 function entriesFor(paths: BoardPaths): typeof IGNORED_ENTRIES {
-  return IGNORED_ENTRIES.filter((group) => !group.centralOnly || isCentralBoard(paths));
+  return IGNORED_ENTRIES.filter((group) => group.appliesTo === undefined || group.appliesTo(paths));
 }
 
 /** The trimmed lines of a file, or [] when the file is absent. */

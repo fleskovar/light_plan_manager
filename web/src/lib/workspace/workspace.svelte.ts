@@ -277,6 +277,33 @@ export class Workspace {
   }
 
   /**
+   * Replace the list of issues that the queue does not offer.
+   *
+   * Written straight through, like `setPlanning`: the server writes the key
+   * `queue_excluded` in `.lpm/config.yml` and touches no document. The board is
+   * read again afterwards, because the snapshot's config holds the list that
+   * the queue panel reads.
+   */
+  async setQueueExcluded(ids: string[]): Promise<boolean> {
+    try {
+      const result = await api.setQueueExcluded(ids);
+      await this.pull(true);
+      if (result.changed) {
+        this.notify(
+          'info',
+          result.queueExcluded.length
+            ? `The queue excludes ${result.queueExcluded.length} ${result.queueExcluded.length === 1 ? 'issue' : 'issues'} and the work inside them.`
+            : 'The queue offers the whole board.',
+        );
+      }
+      return true;
+    } catch (error) {
+      this.report(error);
+      return false;
+    }
+  }
+
+  /**
    * Draw a level as nodes, or as a badge on its children.
    *
    * A level covers several types on some boards (a story and a bug sit at the

@@ -76,6 +76,16 @@ describe('lpm hcm', () => {
     }
   });
 
+  it('ships the work-logging context, copied byte for byte', () => {
+    const dir = tmp();
+    renderBundles(dir);
+    const shipped = readFileSync(new URL('../assets/hcm/light-plan/context/20-log-work.md', import.meta.url));
+    const rendered = readFileSync(path.join(dir, 'light-plan', 'context', '20-log-work.md'));
+
+    expect(rendered.equals(shipped)).toBe(true);
+    expect(rendered.toString('utf8')).toContain('even when the user does not ask for it');
+  });
+
   it('ships the MCP server file, copied byte for byte', () => {
     const dir = tmp();
     renderBundles(dir);

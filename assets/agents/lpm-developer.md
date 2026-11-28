@@ -422,6 +422,27 @@ the full structure and two complete examples. The short version:
   `relatedFiles` and the reviewer in `assignee`. Make the waiting work depend
   on the review.
 
+### Asking questions
+
+When you need a person to answer concrete questions before you can continue,
+create a consultation: an issue of a type that sets `questions: true`, for
+example `consultation` in the Scrum template. Do not guess the answers. Load
+the `lpm-consultations` skill for the layout and a complete example. The short
+version:
+
+- Number the questions: `## Q1. <question>`. Each question has the parts "Why
+  it matters", "What must be answered", "How to collect the answer", "Known
+  unknowns", "Options" and "Recommendation".
+- Give each option a heading `#### A. <option>` and its `- Pro:` and `- Con:`
+  lines. Start the recommendation with `Option A.` and the reason.
+- Leave each section "Answer" empty. A person answers in the web app or with
+  `lpm questions answer`. You never answer a consultation.
+- Make your waiting issue depend on the consultation, and set `assignee` to
+  the person who answers.
+- Read the answers with `lpm questions <id>` or `get_document`. A question
+  without an answer is still open. Treat each condition in a comment as a
+  requirement.
+
 When you find a defect or an open question during the work, write a bug or a
 research issue. Load the `lpm-writing-items` skill for what each type must
 contain.

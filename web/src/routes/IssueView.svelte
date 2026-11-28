@@ -27,6 +27,10 @@
   import Files from '$features/panel/sections/Files.svelte';
   import Flag from '$features/panel/sections/Flag.svelte';
   import Neighbours from '$features/panel/sections/Neighbours.svelte';
+  import type { Question } from '$shared';
+  import { parseQuestionSet } from '$shared';
+  import { AnswerDrafts, answeredBy, localDate } from '$features/questions/answer-drafts.svelte.js';
+  import QuestionSet from '$features/questions/QuestionSet.svelte';
 
   /**
    * A full-window issue detail view, opened as a popup when double-clicking a
@@ -42,6 +46,11 @@
    * A change to a field is pushed by the workspace `AUTOSAVE_DELAY` after it
    * is made. A change to the description stays in a draft until the reader
    * presses Save, so the window can warn before it closes on one.
+   *
+   * When the type of the issue sets `questions: true`, the left column shows
+   * the body as a question set with an answer form for each question. An
+   * answer stays in `AnswerDrafts` until the reader presses "Save answer",
+   * which writes the answer into the body and pushes at once.
    */
   interface Props {
     nodeId: string;
@@ -108,6 +117,10 @@
       : { upstream: [], downstream: [], rolledUpUpstream: [], rolledUpDownstream: [] },
   );
 
+  /** True when the body holds a question set: the type sets `questions: true`. */
+  const asQuestions = $derived(node?.kind === 'issue' && type?.questions === true);
+  const answers = new AnswerDrafts(() => node?.id ?? nodeId);
+
   const busy = $derived(saving || workspace.status === 'pushing');
   const unsaved = $derived(draft.dirty || workspace.dirty);
   const status = $derived(saveLabel({ saving: busy, unsaved, savedAt, savedBy }, now));
@@ -141,6 +154,17 @@
     }
   }
 
+  /** Write the draft answer to `question` into the body, and push it with every other change. */
+  async function saveAnswer(question: Question): Promise<void> {
+    if (!node || busy) return;
+    const me = workspace.me ? workspace.node(workspace.me) : undefined;
+    const by = answeredBy(me ? { id: me.id, title: me.title } : null, localDate(new Date()));
+    const body = answers.commit(node.body, question, by);
+    if (body === null) return;
+    edit({ body });
+    await save();
+  }
+
   async function flag(reason: string | null, comment: string): Promise<void> {
     if (!node) return;
     // A flag is written to disk at once, without the queue.
@@ -165,6 +189,9 @@
   function losses(): string[] {
     const items: string[] = [];
     if (draft.dirty) items.push('Your changes to the description.');
+    if (asQuestions && node && answers.anyDirty(parseQuestionSet(node.body).questions)) {
+      items.push('An answer that you did not save. Save does not save it: use "Save answer".');
+    }
     if (workspace.dirty) {
       const count = workspace.pending.length;
       items.push(`${count} field change${count === 1 ? '' : 's'} that the board does not hold yet.`);
@@ -340,9 +367,9 @@
     </header>
 
     <div class="columns" class:stacked style:--side-width="{sideWidth}px">
-      <section class="pane body-pane" aria-label="Description">
+      <section class="pane body-pane" aria-label={asQuestions ? 'Questions' : 'Description'}>
         <div class="pane-head">
-          <h2>Description</h2>
+          <h2>{asQuestions ? 'Questions' : 'Description'}</h2>
           <div class="pane-actions">
             {#if draft.editing}
               <div class="segmented" role="group" aria-label="Editor mode">
@@ -380,6 +407,17 @@
             placeholder="Write the description in markdown."
             autofocus
           ></textarea>
+        {:else if asQuestions}
+          <!-- No double-click to edit here: a double-click in a comment field selects a word. -->
+          <div class="pane-scroll rendered" class:preview={draft.editing}>
+            <QuestionSet
+              body={draft.editing ? draft.text : node.body}
+              drafts={answers}
+              readonly={draft.editing}
+              {busy}
+              onsave={(question) => void saveAnswer(question)}
+            />
+          </div>
         {:else}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div

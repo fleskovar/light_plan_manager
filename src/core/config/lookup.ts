@@ -194,6 +194,14 @@ export function isAtomicType(config: BoardConfig, type: string): boolean {
   return config.issue_types[type]?.atomic === true;
 }
 
+/**
+ * True when the body of an issue of this type holds a question set: a
+ * consultation that asks a senior developer or engineer numbered questions.
+ */
+export function isQuestionsType(config: BoardConfig, type: string): boolean {
+  return config.issue_types[type]?.questions === true;
+}
+
 /** The declared definition of the attribute the board ranks work by, if any. */
 export function priorityAttributeOf(config: BoardConfig, issueType: string): AttributeDef | null {
   if (!config.priority_attribute) return null;
@@ -255,6 +263,14 @@ export function planningOf(config: BoardConfig): PlanningMode {
  */
 export function experimentalOf(config: BoardConfig): boolean {
   return config.experimental;
+}
+
+/**
+ * The ids of the issues that the queue does not offer. The one place the key
+ * `queue_excluded` is read. @see operations/queue-excluded.ts
+ */
+export function queueExcludedOf(config: BoardConfig): readonly string[] {
+  return config.queue_excluded;
 }
 
 /**

@@ -13,7 +13,9 @@ explains why the work exists. A bug shows how to reproduce a defect. A review
 asks for a decision. This skill says what the body of each type must contain.
 
 Load `lpm-writing` first. Its rules for sentences and words apply to every
-section. For an issue of the type `review`, load `lpm-writing-reviews`.
+section. For an issue of the type `review`, load `lpm-writing-reviews`. For a
+consultation, an issue of a type that sets `questions: true`, load
+`lpm-consultations`.
 
 ## How to use this skill
 

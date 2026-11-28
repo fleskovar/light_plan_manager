@@ -231,6 +231,32 @@ the open board, on the tab Storage. `lpm ui` in a folder without a board opens
 the "All projects" page when a central store is set. [`docs/central-store.md`](docs/central-store.md)
 is the full guide, with the assumptions and the known issues.
 
+### Boards in git worktrees: `lpm worktree`
+
+A new git worktree has no `.lpm` folder when the repository ignores `.lpm/`.
+`lpm worktree` gives it a board in one of two ways:
+
+```bash
+git worktree add ../shop-login login && cd ../shop-login
+lpm worktree link            # every command here uses the board of the main checkout
+lpm worktree copy            # or: work on a copy of that board in .lpm
+lpm worktree merge           # bring the changes of the copy back into the main checkout
+```
+
+`lpm worktree link` writes the key `linked_project` in
+`<worktree>/.lpm/config.yml`. The value is the path of the main checkout. Every
+`lpm` command, `lpm mcp` and `lpm ui` in the worktree then reads and writes the
+board of the main checkout, local or central. A change is in that board at
+once, so a remote sync or a git sync of that board includes it.
+
+`lpm worktree copy` copies the board files, without the board's `.git` folder,
+and writes `worktree.json` with the SHA-256 digest of each file.
+`lpm worktree merge` compares each file of both boards with that record. It
+takes the version of the board that changed the file, and stops at a file that
+both boards changed, unless `--prefer from` or `--prefer into` names the
+version to keep. An id that both boards created gets a new id in the copy
+first. [`docs/worktrees.md`](docs/worktrees.md) is the full guide.
+
 ## Quick start
 
 ```bash
@@ -581,6 +607,41 @@ config, so the team shares it, and a board shared through git commits and
 pushes the change. The rules are in
 [docs/periods.md](docs/periods.md#planning-by-queue).
 
+### Leaving part of the plan out of the queue: `lpm queue exclude`
+
+The queue can skip whole parts of the plan. Exclude an epic or a feature, and
+the queue stops offering each issue inside it.
+
+The key `queue_excluded` in `.lpm/config.yml` stores the list of excluded issue
+ids. When the key is absent, the list is empty and the queue offers the whole
+board.
+
+| What | Value |
+| --- | --- |
+| File | `.lpm/config.yml` |
+| Key | `queue_excluded` (top level) |
+| Values | A list of issue ids, for example `queue_excluded: [LP-12, LP-40]` |
+| Default | Absent: nothing is excluded |
+| Written by | `lpm queue exclude`, `lpm queue include`, the **Edit** button of the web queue panel, or a person who edits the file |
+| Read by | `lpm task next`, `lpm task start` without an id, `lpm queue simulate`, `lpm queue agent`, the MCP `next_tasks`, the web queue panel |
+
+```bash
+lpm queue excluded              # list the excluded issues
+lpm queue exclude LP-12 LP-40   # stop offering LP-12, LP-40 and the work inside them
+lpm queue include LP-12         # offer LP-12 again
+```
+
+An excluded issue excludes every issue inside it. The queue does not offer the
+work as next, and does not list it as waiting. `lpm queue simulate --skipped`
+lists it with the reason "excluded from the queue". Work already in progress
+stays in progress and stays in the "In progress" section of the panel.
+
+No document changes. `lpm task start LP-41` still starts an excluded issue by
+its id. The key is board config, so the team shares it, and a board shared
+through git commits and pushes the change. `lpm check` warns about an id in the
+key that names no issue. A board template that **Save as a template** writes does
+not hold the key, because the ids belong to one board.
+
 ### Which period is running
 
 A period runs when today falls inside it, and that is all most boards ever need.
@@ -902,10 +963,33 @@ This is one half of what makes a `.lpm` folder safe to share; the other half is
 
 Nobody works a feature: the stories under it are what get worked, and the
 feature is a name for them. So a container's status comes from its contents.
-Finish the last open issue in a feature and the feature is finished too, and its
-epic with it if that was its last open feature — as far up as it goes. Reopen
-one and they reopen with it, and adding a new issue inside a finished container
-reopens it as well.
+Start one issue in a feature, and the feature starts too, and its epic and
+program with it. Finish the last open issue in a feature and the feature is
+finished too, and its epic with it if that was its last open feature — as far
+up as it goes. Reopen one and they reopen with it, and adding a new issue inside
+a finished container reopens it as well.
+
+The roll-up applies these rules to each container, from the issue that changed
+up to the top of the plan:
+
+| What is inside the container | Status of the container | New status of the container |
+| --- | --- | --- |
+| Every issue is finished (`terminal: true`) | Not finished | The end state that the issues agree on, else the first terminal status |
+| Every issue is finished | Finished | No change |
+| At least one issue is active or finished, and at least one is open | Neither active nor finished, for example `backlog` | The first active status, for example `in_progress` |
+| At least one issue is active or finished, and at least one is open | Active, for example `in_review` | No change |
+| At least one issue is active or finished, and at least one is open | Finished | The first active status |
+| No issue is active or finished | Finished | The default status |
+| No issue is active or finished | Not finished | No change |
+
+The roll-up does not move a container back from an active status. A feature in
+`in_progress` whose stories all went back to `backlog` stays in `in_progress`.
+
+A stopped issue rolls up by its flag, not by its status. The flag roll-up marks
+each container above a flagged issue with the flag `inside` ("Stopped inside").
+See [when the work stops: flags](#when-the-work-stops-flags). A status column named `blocked` is a
+column like any other: the roll-up reads only `active: true` and
+`terminal: true`.
 
 `terminal: true` is the whole of what "finished" means here — nothing in
 light-plan knows the word "done", it reads the flag. When a board declares more
@@ -1274,6 +1358,78 @@ Clearing is the plan owner's call, by convention rather than by enforcement.
 light-plan has no permissions anywhere — [a profile routes work, it is not access
 control](#profiles-giving-one-developer-one-part-of-the-board) — and inventing
 them here would make that untrue. What the tooling does is record who did it.
+
+## Consultations: questions for a reviewer
+
+A consultation is an issue that asks a senior developer or engineer numbered
+questions. A person answers each question on the board, and the work that
+depends on the consultation continues when the consultation is finished. The
+`scrum` template declares the type `consultation` for it.
+
+An issue type is a consultation type when it sets the key `questions` to `true`
+in `.lpm/config.yml`. The key belongs to issue types only, and it is absent by
+default. The body of a consultation uses fixed headings. Each question has a
+level-2 heading `## Q<n>. <question>` and the level-3 parts "Why it matters",
+"What must be answered", "How to collect the answer", "Known unknowns",
+"Options", "Recommendation" and "Answer". Each option has a level-4 heading
+`#### A. <option>` and the list items `- Pro:` and `- Con:`:
+
+```markdown
+## Q1. Which store holds the retry queue?
+
+### Why it matters
+
+LP-87 cannot start before the store is chosen.
+
+### Options
+
+#### A. PostgreSQL table
+
+- Pro: The queue and the payment write share one transaction.
+- Con: The queue is in the database that causes most failures.
+
+#### B. Redis stream
+
+- Pro: 0.3 seconds for 500 events.
+- Con: Persistence is off today.
+
+### Recommendation
+
+Option A. One transaction makes a double payment impossible.
+
+### Answer
+```
+
+Three front ends read this layout with one parser, `parseQuestionSet` in
+`src/shared/questions.ts`:
+
+- **The web app** shows each question as a card, the options as buttons and an
+  answer form with a comment field. *Save answer* writes the section "Answer"
+  of that question, with the current user and the date.
+- **`lpm questions <id>`** prints each question with its answer, and
+  `lpm questions answer <id> <n> --choice B --comment "..."` writes an answer
+  from a terminal.
+- **`lpm check`** warns about a broken layout, for example a recommendation
+  that names an option the question does not have. It also warns about a
+  consultation in a terminal status with a question that has no answer.
+
+An answer changes only the section "Answer" of one question, and leaves every
+other line of the body as it was:
+
+```markdown
+### Answer
+
+- Choice: A. PostgreSQL table
+- Answered by: Ana Ruiz (RS-1), 2026-11-28
+
+Use the table. Keep a failed event in memory for 60 seconds at most.
+```
+
+[`docs/consultations.md`](docs/consultations.md) is the full reference: the
+headings that the parser accepts, what each warning means, and how to add the
+type to a board that was created before it existed. The skill
+`lpm-consultations` teaches an agent to write a consultation and to read the
+answers.
 
 ## Working briefs: the context to actually do it
 
@@ -1683,7 +1839,8 @@ Where atomic types nest, the outermost one wins: mark `feature` as well and the
 feature becomes the unit, with its stories inside it. A board that marks nothing
 behaves exactly as it always has, so this changes nothing on an existing board
 until you ask for it. The shipped `scrum` template marks the whole delivery level
-(`user_story`, `bug`, `test`, `review`, `research`) and `kanban` marks `story`.
+(`user_story`, `bug`, `test`, `review`, `research`, `consultation`) and `kanban`
+marks `story`.
 
 The flag is only meaningful on issue types; `lpm check` refuses it on a period or
 resource type rather than ignoring it.
@@ -2818,13 +2975,16 @@ still refused.
 | `lpm planning [periods\|queue]` | Plan with sprints and increments, or work the board as one continuous queue that ignores every period. No argument says which. Alias: `lpm mode` |
 | `lpm instructions [<id>]` | Print the working brief for an issue. `--id`, `--template`, `--no-comments`, `--list`, `--init`, `--force`. Aliases: `lpm brief`, `lpm context` |
 | `lpm team` | Roster and load. `--period <id>`, `--open`. Alias: `lpm roster` |
+| `lpm questions <id>` | The questions of a [consultation](#consultations-questions-for-a-reviewer) and their answers. `--json`. `answer <id> <n>` writes one answer: `--choice <letter>`, `--no-choice`, `-m/--comment`, `-f/--file`, `--clear`, `--by <name>`. Alias: `lpm question` |
 | `lpm library [<sub>]` | The [board library](#the-board-library). No subcommand lists the documents. `tree [<folder>]`, `show <id>`, `new <id>`, `set <id>`, `mv <id> <new-id>`, `refs <id>`, `rm <id>`, `mkdir <folder>`, `rmdir <folder>`. `-t/--title`, `-d/--description`, `-m/--message`, `-f/--file`, `--json`, `--no-refs`, `-r/--recursive`. Aliases: `lpm lib`, `lpm docs` |
 | `lpm queue simulate` | Work the queue through as one person, or the whole team. `--user <id\|name>`, `--role <id\|name>`, `--team`, `--unassigned`, `--parked`, `--limit <n>`, `--skipped` |
 | `lpm queue agent` | Drain the queue with the pi coding agent. `--user`, `--max-tasks`, `--model`, `--effort`, `--commit`, `--unassigned`, `--parked`, `--timeout`, `--command-timeout`, `--plain`, `--file`, `--dry-run` |
+| `lpm queue excluded`, `lpm queue exclude <id>...`, `lpm queue include <id>...` | List, add or remove the issues that the queue does not offer, in the key `queue_excluded` of `.lpm/config.yml` ([details](#leaving-part-of-the-plan-out-of-the-queue-lpm-queue-exclude)) |
 | `lpm remote [<sub>]` | Mirror the board onto an external tracker. No subcommand lists the remotes. `connect`, `push [<id>…]`, `pull [<key>…]`, `sync`, `status`, `ledger`, and the less common `add`, `login`, `setup`, `rm`, `log`, `resolve`, `link`, `unlink`, `decouple`, `relink`, `rebase`. `--remote <name>`, `--all`, `--children`, `--recursive`, `--parent <id>`, `--scope <id>`, `--force`, `--purge`, `--dry-run`, `--changed`, `--limit N`, `--yes`, `--refresh`, `--since <iso>`, `--json` |
 | `lpm check` | Validate. `--fix` repairs, `--strict` also fails on warnings |
 | `lpm config [<sub>]` | Show and change your user settings in `settings.json` of the user folder. No subcommand lists them. `get <key>`, `set <key> <value>`, `unset <key>`. Keys: `central_store`, `default_template` |
 | `lpm store [<sub>]` | Show where the board is stored: `local` (`<project>/.lpm`) or `central` (a folder in `<central_store>/.lpm_central`). `move --to central\|local` moves it and keeps its git history. `list [--json]` lists the boards in the central store, from any folder. A move backs the board up first. `backup [--replace]` copies the board to its backup in `<central_store>/.lpm_backups`, `backups [--json]` lists the backups, and `restore --yes` overwrites the board with its backup ([central store](#keeping-boards-outside-the-project-the-central-store)). `lpm move` is a different command |
+| `lpm worktree [<sub>]` | Give a git worktree a board. No subcommand shows how the checkout reaches its board. `link [--to <dir>] [--replace]` writes the key `linked_project` to `.lpm/config.yml`, `unlink` removes it, `copy [--from <dir>] [--to <dir>] [--replace]` copies a board, `merge [--from <dir>] [--into <dir>] [--prefer from\|into] [--dry-run]` brings the changes of a copy back ([worktrees](#boards-in-git-worktrees-lpm-worktree)). Aliases: `lpm worktrees`, `lpm wt` |
 | `lpm projects [<sub>]` | List every project that `lpm` worked on, on this computer, local and central, with its state. `forget <path>`, `prune`, `--json`. Each command that finds a board records it in `projects.json` of the user folder |
 | `lpm experimental [on\|off]` | Say whether the experimental features are on. `on` writes the key `experimental` in `.lpm/config.yml` and installs the missing packages. `off` removes the key. `--no-install` |
 | `lpm ui` | Open the board in a browser. `--port`, `--host`, `--no-open`, `--api-only`, `--experimental`. Alias: `lpm web` |
@@ -3486,6 +3646,20 @@ item becomes the active item.
   When you return, the app restores them. A level that you open for the first
   time is laid out again. The published viewer has the same bar, and
   **All issues** opens at the top level.
+- **Under** — the picker below **Queue for** in the queue panel. It narrows the
+  panel to the work inside one epic, feature or other issue that holds work
+  units. The list shows the hierarchy indented, with the type and the id of each
+  entry. The picker is a way of reading the queue. It changes no document, no
+  order and no step number, and the app does not store it in the view.
+- **Edit** — the button beside the heading **Queue**. It opens a list of each
+  issue that holds work units, indented by the hierarchy, with a box that is
+  ticked while the queue offers that part of the plan. Clear the box of an epic,
+  and the boxes inside it clear and lock with it. **Save** writes the list to the
+  key `queue_excluded` in `.lpm/config.yml` (see
+  [leaving part of the plan out of the queue](#leaving-part-of-the-plan-out-of-the-queue-lpm-queue-exclude)).
+  **Cancel** discards the changes, and **Include all** clears the list. The key
+  is board config, so the change applies to every teammate and agent. The
+  heading of the panel says how many parts of the plan are excluded.
 - **Queue Mode** — the switch at the very top of the queue panel, after the
   label **Queue Mode**, with a **?** at the end of the row that explains the two
   states. The switch is green and reads **On**, or grey and reads **Off**. It
@@ -3663,6 +3837,16 @@ item becomes the active item.
   window with an unsaved change, the window asks first. A click on an issue
   under *Blocked by* or *Blocks* opens that issue in a new window. When a
   window already shows that issue, the click brings that window to the front.
+- **Questions of a consultation** — when the type of an issue sets
+  `questions: true`, the side panel and the issue window show the body as
+  [questions](#consultations-questions-for-a-reviewer) instead of plain
+  markdown. Each question is a card with its parts, its options as buttons with
+  their pros and cons, the recommended option marked, and an answer form. A
+  click on an option chooses it, and a second click removes the choice. The
+  answer stays in the form until you press *Save answer*. The issue window then
+  writes it to the board at once, and the side panel about 1.5 seconds later.
+  Above the cards, the view counts the answered questions and lists the layout
+  warnings of `lpm check`. *Edit* still opens the markdown source.
 - **Links between documents** — write `[[LP-12]]` in a body or a comment to
   link to the document with the id `LP-12`. The side panel and the issue
   window show the id as a link, with the title of the document as a tooltip.

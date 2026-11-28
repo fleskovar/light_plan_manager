@@ -23,6 +23,9 @@
   import Neighbours from './sections/Neighbours.svelte';
   import Remote from './sections/Remote.svelte';
   import Params from './sections/Params.svelte';
+  import type { Question } from '$shared';
+  import { AnswerDrafts, answeredBy, localDate } from '$features/questions/answer-drafts.svelte.js';
+  import QuestionSet from '$features/questions/QuestionSet.svelte';
 
   /**
    * Everything about the selected document, in one column: its fields, its
@@ -55,6 +58,22 @@
   );
   function edit(patch: Record<string, unknown>): void {
     if (node) editNode(workspace, node.id, patch);
+  }
+
+  /**
+   * An issue whose type sets `questions: true` shows its body as a question
+   * set. "Save answer" records the new body like any other edit, and the
+   * workspace pushes it.
+   */
+  const asQuestions = $derived(node?.kind === 'issue' && type?.questions === true);
+  const answers = new AnswerDrafts(() => node?.id ?? '');
+
+  function saveAnswer(question: Question): void {
+    if (!node) return;
+    const me = workspace.me ? workspace.node(workspace.me) : undefined;
+    const by = answeredBy(me ? { id: me.id, title: me.title } : null, localDate(new Date()));
+    const body = answers.commit(node.body, question, by);
+    if (body !== null) edit({ body });
   }
 
   function close(): void {
@@ -181,7 +200,7 @@
       {/if}
 
       <div class="section-head">
-        <h4>Body</h4>
+        <h4>{asQuestions ? 'Questions' : 'Body'}</h4>
         <div class="section-head-actions">
           <button
             class="chip"
@@ -209,6 +228,10 @@
           value={node.body}
           onchange={(event) => edit({ body: event.currentTarget.value })}
         ></textarea>
+      {:else if asQuestions}
+        <div class="rendered questions" class:expanded={expandedBody}>
+          <QuestionSet body={node.body} drafts={answers} onsave={saveAnswer} />
+        </div>
       {:else}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div

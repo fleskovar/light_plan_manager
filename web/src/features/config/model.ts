@@ -25,6 +25,8 @@ export interface TypeRow {
   atomic: boolean;
   /** True for a resource type that describes a pool. */
   generic: boolean;
+  /** True for an issue type whose body holds a question set. */
+  questions: boolean;
   /** The number of documents of this type. */
   documents: number;
 }
@@ -78,6 +80,7 @@ export function namespacesOf(config: ConfigDto, nodes: NodeDto[]): NamespaceRow[
             attributes: type?.attributes ?? [],
             atomic: type?.atomic === true,
             generic: type?.generic === true,
+            questions: type?.questions === true,
             documents: documents.filter((node) => node.type === name).length,
           };
         }),

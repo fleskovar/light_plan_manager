@@ -46,6 +46,13 @@ export interface TypeDef {
    * Absent means the old rule: only issues with no children are work.
    */
   atomic?: boolean;
+  /**
+   * Issue types only: the body of an issue of this type holds a question set,
+   * in the layout that `src/shared/questions.ts` reads. The web app renders the
+   * questions with their options and an answer form, `lpm questions` lists and
+   * answers them, and `lpm check` reports a question set with a broken layout.
+   */
+  questions?: boolean;
 }
 
 export interface StatusDef {
@@ -289,6 +296,14 @@ export interface BoardConfig {
    * writes it.
    */
   experimental: boolean;
+
+  /**
+   * The ids of the issues that the queue does not offer, as the key
+   * `queue_excluded` holds them. An empty list when the key is absent. An
+   * excluded issue also excludes every issue inside it. Read it with
+   * `queueExcludedOf`. `operations/queue-excluded.ts` writes it.
+   */
+  queue_excluded: string[];
 }
 
 /** How a board decides what happens next. @see BoardConfig.planning */

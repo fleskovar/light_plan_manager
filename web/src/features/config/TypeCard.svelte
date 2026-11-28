@@ -161,6 +161,7 @@
     <code>{type.name}</code>
     {#if type.atomic}<span class="flag" title="The queue offers work of this type whole">atomic</span>{/if}
     {#if type.generic}<span class="flag" title="A resource of this type is a pool, not a person">generic</span>{/if}
+    {#if type.questions}<span class="flag" title="The body of an issue of this type holds questions with options and answers">questions</span>{/if}
     <span class="uses">{count(type.documents, 'document')}</span>
     <span class="grow"></span>
     <button type="button" class="link" onclick={() => (expanded = !expanded)} aria-expanded={expanded}>

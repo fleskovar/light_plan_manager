@@ -49,7 +49,9 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
       description:
         'The shape of this board: its document types and the hierarchy they nest in, its ' +
         'statuses, whether it tracks time and people, and how much of each it holds. Call ' +
-        'this first — every other tool speaks in the type and status names it returns.',
+        'this first — every other tool speaks in the type and status names it returns. A ' +
+        'type with `questions: true` is a consultation: its body asks a person numbered ' +
+        'questions with options, and the person writes the answers into the body.',
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -68,6 +70,9 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
           label: type.label,
           depth: type.depth,
           generic: type.generic || undefined,
+          // An issue of this type is a consultation: its body holds numbered
+          // questions that a person answers (skill `lpm-consultations`).
+          questions: type.questions || undefined,
           attributes: type.attributes.map((attribute) => ({
             name: attribute.name,
             type: attribute.type,

@@ -4,7 +4,7 @@
     {
       "title": "Card payments",
       "type": "epic",
-      "status": "backlog",
+      "status": "in_progress",
       "parent": "Payments",
       "depends_on": [],
       "attributes": {},
@@ -13,7 +13,7 @@
     {
       "title": "Payments",
       "type": "program",
-      "status": "backlog",
+      "status": "in_progress",
       "parent": null,
       "depends_on": [],
       "attributes": {},
@@ -44,7 +44,7 @@
     {
       "title": "Refunds",
       "type": "feature",
-      "status": "backlog",
+      "status": "in_progress",
       "parent": "Card payments",
       "depends_on": [],
       "attributes": {},

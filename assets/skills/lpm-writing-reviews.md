@@ -47,6 +47,12 @@ Find the kind of review first. The kind decides what the request must contain.
 | Test design review | If a planned test detects the failure that it is for | The failure, the test inputs, the expected result, what the test does not cover |
 | Sign-off | If a release or a test campaign can go ahead | The result for each criterion, the open defects by severity, what was not tested |
 
+A review asks for one decision. When you need answers to several separate
+questions, each with its own options, write a consultation instead: an issue of
+a type that sets `questions: true`, for example `consultation` in the Scrum
+template. The web app shows its options as buttons and records an answer for
+each question. Load `lpm-consultations` for its layout.
+
 ## The structure of a request
 
 Use the headings of the board's `review` template, and add the sections that

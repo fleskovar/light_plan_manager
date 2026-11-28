@@ -1,4 +1,4 @@
-import { owningSquad, plansWithPeriods, routeWork, type WorkRoute } from '$shared';
+import { excludedIdsOf, owningSquad, plansWithPeriods, routeWork, type WorkRoute } from '$shared';
 import type { ConfigDto, IssueDto, NodeDto, PeriodDto, ResourceDto, StatusDto } from '$shared';
 import {
   blockersOf,
@@ -155,9 +155,52 @@ export interface QueueOptions {
    * the local order stands in.
    */
   sequence?: ReadonlyMap<string, number> | null;
+  /**
+   * Narrow the queue to the work inside one issue of the hierarchy, for
+   * example one epic or one feature. Absent, null, or an id the board does not
+   * hold, is the whole board. It is a way of reading the queue, and it changes
+   * no order and no step number.
+   */
+  under?: string | null;
 }
 
 export const DONE_LIMIT = 8;
+
+/**
+ * Whether an issue sits inside `ancestorId`, or is that issue. Walks the
+ * parent chain of the working copy.
+ */
+function isInside(nodes: WorkingNodes, issue: IssueDto, ancestorId: string): boolean {
+  const seen = new Set<string>();
+  let current: string | null = issue.id;
+  while (current && !seen.has(current)) {
+    if (current === ancestorId) return true;
+    seen.add(current);
+    current = nodes[current]?.parentId ?? null;
+  }
+  return false;
+}
+
+/**
+ * The excluded issue that keeps this one out of the queue: the issue itself or
+ * its nearest ancestor that the key `queue_excluded` lists. Null when the
+ * queue offers it. The browser's copy of `isExcludedFromQueue` in the engine.
+ */
+export function exclusionOf(
+  nodes: WorkingNodes,
+  excluded: ReadonlySet<string>,
+  issue: IssueDto,
+): string | null {
+  if (!excluded.size) return null;
+  const seen = new Set<string>();
+  let current: string | null = issue.id;
+  while (current && !seen.has(current)) {
+    if (excluded.has(current)) return current;
+    seen.add(current);
+    current = nodes[current]?.parentId ?? null;
+  }
+  return null;
+}
 
 function matches(issue: IssueDto, needle: string): boolean {
   return (
@@ -192,6 +235,13 @@ export function buildQueue(
   const periods = plansWithPeriods(config);
   const routing = focus ? routingFor(nodes, focus, periods) : null;
   const sequence = options.sequence ?? null;
+  const under = options.under && nodes[options.under]?.kind === 'issue' ? options.under : null;
+  const excluded = new Set(excludedIdsOf(config));
+  // The engine leaves an excluded issue out of `candidatesFor`, so the queue
+  // neither offers it nor lists it as waiting. Work already in progress or
+  // finished stays, because somebody holds it.
+  const outOfQueue = (entry: QueueCard): boolean =>
+    exclusionOf(nodes, excluded, entry.issue) !== null;
 
   const card = (issue: IssueDto): QueueCard => {
     const route = routing?.route(issue) ?? null;
@@ -219,6 +269,7 @@ export function buildQueue(
 
   const cards = units
     .filter((issue) => !needle || matches(issue, needle))
+    .filter((issue) => !under || isInside(nodes, issue, under))
     .filter((issue) =>
       isTerminal(config, issue) || isActive(config, issue) ? mine(issue) : routed(issue),
     )
@@ -274,12 +325,13 @@ export function buildQueue(
   // it says the work has stopped and needs a person. It is listed as waiting
   // rather than dropped, so the queue says why it is not offering it.
   const held = (entry: QueueCard): boolean => entry.blockedBy.length > 0 || !!entry.issue.flag;
-  const ready = waiting.filter((entry) => !held(entry) && !parked(entry.issue));
+  const offered = waiting.filter((entry) => !outOfQueue(entry));
+  const ready = offered.filter((entry) => !held(entry) && !parked(entry.issue));
 
   return {
     ready: ready.sort(byQueueOrder),
     active: active.sort(byQueueOrder),
-    blocked: waiting.filter(held).sort(byQueueOrder),
+    blocked: offered.filter(held).sort(byQueueOrder),
     done: cards
       .filter((entry) => isTerminal(config, entry.issue))
       .sort((a, b) =>
@@ -529,4 +581,94 @@ export function markerTitle(card: QueueCard, section: QueueSection, sequenced: b
   return section.id === 'waiting'
     ? 'Never reached: it waits on work this queue does not finish, or is flagged'
     : '';
+}
+
+/**
+ * One issue of the hierarchy that holds queue work: an epic, a feature, or any
+ * other issue with a work unit inside it.
+ */
+export interface QueueScope {
+  issue: IssueDto;
+  /** How far below the top of the tree, for indentation. 0 at the top. */
+  level: number;
+  /** Open work units inside it. */
+  open: number;
+  /** The id of the excluded issue that keeps it out of the queue, or null. */
+  excludedBy: string | null;
+}
+
+/**
+ * The issues that hold queue work, in the order of the tree: each one, then
+ * the ones inside it. A work unit is never listed, because it is a card in the
+ * queue and not a part of the plan that holds cards.
+ *
+ * The hierarchy filter and the editor of the key `queue_excluded` read this
+ * list. `excluded` is the list that the editor is building, so a row can show
+ * the exclusion before it is saved.
+ */
+export function queueScopes(
+  nodes: WorkingNodes,
+  config: ConfigDto,
+  excluded: ReadonlySet<string>,
+  index?: NodeIndex,
+): QueueScope[] {
+  const open = new Map<string, number>();
+  for (const unit of workUnitsOf(nodes, config, index)) {
+    const finished = isTerminal(config, unit);
+    const seen = new Set<string>([unit.id]);
+    let parentId = unit.parentId;
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      open.set(parentId, (open.get(parentId) ?? 0) + (finished ? 0 : 1));
+      parentId = nodes[parentId]?.parentId ?? null;
+    }
+  }
+
+  // Only the issues that hold queue work, grouped by parent once.
+  const children = new Map<string | null, IssueDto[]>();
+  for (const id of open.keys()) {
+    const node = nodes[id];
+    if (node?.kind !== 'issue') continue;
+    const list = children.get(node.parentId) ?? [];
+    list.push(node);
+    children.set(node.parentId, list);
+  }
+  const childrenOf = (id: string | null): IssueDto[] =>
+    (children.get(id) ?? []).sort((a, b) => idSerial(a.id) - idSerial(b.id));
+
+  const scopes: QueueScope[] = [];
+  const visit = (issue: IssueDto, level: number, excludedBy: string | null): void => {
+    const by = excludedBy ?? (excluded.has(issue.id) ? issue.id : null);
+    scopes.push({ issue, level, open: open.get(issue.id) ?? 0, excludedBy: by });
+    for (const child of childrenOf(issue.id)) visit(child, level + 1, by);
+  };
+  for (const root of childrenOf(null)) visit(root, 0, null);
+  return scopes;
+}
+
+/**
+ * The list of excluded ids after one row of the editor is switched.
+ *
+ * Switching a row off adds its id and removes the ids inside it, which the new
+ * id already covers. Switching a row on removes its id. A row that an excluded
+ * ancestor covers cannot be switched on by itself, so it returns the list as
+ * it was.
+ */
+export function toggleExclusion(
+  nodes: WorkingNodes,
+  excluded: readonly string[],
+  id: string,
+): string[] {
+  if (excluded.includes(id)) return excluded.filter((entry) => entry !== id);
+  const issue = nodes[id];
+  if (!issue || issue.kind !== 'issue') return [...excluded];
+  const set = new Set(excluded);
+  if (exclusionOf(nodes, set, issue) !== null) return [...excluded];
+  return [
+    ...excluded.filter((entry) => {
+      const inner = nodes[entry];
+      return !(inner?.kind === 'issue' && isInside(nodes, inner, id));
+    }),
+    id,
+  ];
 }

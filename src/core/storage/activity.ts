@@ -23,7 +23,9 @@
  * document?" — and they agree on the answer: append to a plain-text block so
  * git merges it without conflict.
  */
-export const ACTIVITY_MARKER = '<!-- lpm:activity -->';
+import { ACTIVITY_MARKER } from '../../shared/activity.js';
+
+export { ACTIVITY_MARKER };
 
 const ACTIVITY_HEADING = '## Activity';
 

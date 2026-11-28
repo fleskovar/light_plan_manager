@@ -51,7 +51,7 @@ function writeLegacyLink(paths: BoardPaths, id: string, targets: string[]): void
 describe('the scrum template', () => {
   it('offers review and research alongside user stories', () => {
     const board = reload(makeBoard('scrum', 'LP'));
-    expect(board.config.hierarchy[3]).toEqual(['user_story', 'bug', 'test', 'review', 'research']);
+    expect(board.config.hierarchy[3]).toEqual(['user_story', 'bug', 'test', 'review', 'research', 'consultation']);
     expect(board.config.issue_types.review?.label).toBe('Review');
     expect(board.config.issue_types.research?.label).toBe('Research / Measure');
   });

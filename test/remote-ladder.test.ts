@@ -91,7 +91,7 @@ describe('preflightLadder', () => {
 
     // hierarchy: 5 levels vs one native sub-issue level.
     expect(row(report, 'hierarchy')).toMatchObject({
-      board: 'program > epic > feature > user_story/bug/test/review/research > sub_task',
+      board: 'program > epic > feature > user_story/bug/test/review/research/consultation > sub_task',
       rung: 'managed_block',
     });
     expect(row(report, 'hierarchy').reason).toContain('one native sub-issue level');

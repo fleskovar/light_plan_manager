@@ -30,13 +30,13 @@ not optional and has no config of its own — see the invariant below.
 | --- | --- |
 | `model/` | Domain types + pure logic (attribute coercion/validation, dependency-cycle detection). No I/O; every layer may import it. |
 | `config/` | `schema.ts` parses `.lpm/config.yml` into a validated `BoardConfig` (zod); `lookup.ts` answers every question about it. Callers never inspect the raw config shape. |
-| `storage/` | Disk encoding: `paths` (layout constants, slugs, id↔folder-name, and which board a command works on, including the pointer `store:` of a central board), `central` (writes the pointer and `project.json` of a central board; `isCentralBoard`, `samePath`), `frontmatter`, `document` (serialize/write), `comments` (`_comments.md` beside a document), `activity` (the timestamped block at the end of a body), `state` (id counters), `local` (`.lpm/local.json`, the git-ignored current user and profile path), `views` (`.lpm/views/*.json`, contents deliberately opaque), `library` (`.lpm/library/<id>.md`, the markdown documents of the board library: the file format, the listing, the revision digest and the `library:` references in bodies; the id rule is `src/shared/library-id.ts`), `templates` (`.lpm/templates/context/*.md`, the layouts a brief is rendered with), `user` (the user folder `~/.light-plan`, or the folder that `LPM_HOME` names: `templates/<name>.yml` and `settings.json`, which belong to one person and to no board), `git` (identity, first-commit date), plus the two that make the folder safe to share: `atomic` (temp-then-rename writes, and the `DocStamp` that says whether a file moved under a reader) and `lock` (`.lpm/lock`, one writer at a time across processes). Knows the layout, not what makes it valid. |
+| `storage/` | Disk encoding: `paths` (layout constants, slugs, id↔folder-name, and which board a command works on, including the pointer `store:` of a central board and the worktree link `linked_project:`), `worktree` (writes the worktree link, reads and writes the copy record `worktree.json`, and gives each file of a board folder its role in a copy and a merge: `fileRole`), `central` (writes the pointer and `project.json` of a central board; `isCentralBoard`, `samePath`), `frontmatter`, `document` (serialize/write), `comments` (`_comments.md` beside a document), `activity` (the timestamped block at the end of a body), `state` (id counters), `local` (`.lpm/local.json`, the git-ignored current user and profile path), `views` (`.lpm/views/*.json`, contents deliberately opaque), `library` (`.lpm/library/<id>.md`, the markdown documents of the board library: the file format, the listing, the revision digest and the `library:` references in bodies; the id rule is `src/shared/library-id.ts`), `templates` (`.lpm/templates/context/*.md`, the layouts a brief is rendered with), `user` (the user folder `~/.light-plan`, or the folder that `LPM_HOME` names: `templates/<name>.yml` and `settings.json`, which belong to one person and to no board), `git` (identity, first-commit date), plus the two that make the folder safe to share: `atomic` (temp-then-rename writes, and the `DocStamp` that says whether a file moved under a reader) and `lock` (`.lpm/lock`, one writer at a time across processes). Knows the layout, not what makes it valid. |
 | `board/` | `load.ts` reads every collection into a `LoadedBoard`; `query.ts` navigates it; `registry.ts` answers what the template registry adds (roots, folders, placement); `scope.ts` narrows it to one reader's part of it; `tasks.ts` ranks work and reports roster load; `simulate.ts` runs that ranking forward as one person's whole sequence; `rollup.ts` asks which containers are out of step with the work inside them (all read-only, config-aware). |
 | `gitsync/` | Sharing the board through its own git repository: `run.ts` (the only way git is run — never prompts, always times out), `repo.ts` (repository questions, and committing an exact list of files through a private index), `integrate.ts` (bring fetched work in: fast-forward, lay local work over upstream when the files differ, report a conflict when they are the same), `sync.ts` (fetch, pull, push, and `sharedWrite` — the write transaction), `status.ts`, `hosts.ts` (the hosts setup can talk somebody through). Sits between `board/` and `operations/`; `operations/git-sync.ts` builds the public entry points on it. |
 | `profile/` | The file one developer is handed: `schema.ts` parses it (strictly), `current.ts` finds the one in force and resolves its scope. Types live in `model/profile.ts`, evaluation in `board/scope.ts` — this layer is only the file it arrived in. |
 | `instructions/` | One issue plus its ancestry as a working brief: `analyze.ts` (the safety check a template passes *before* it is compiled), `template.ts` (rendering with Eta, plus the helpers a template may call), `context.ts` (board+issue → the values a template sees), `builtin.ts` (the layout every board falls back to, naming no type), `instructions.ts` (which layout, and rendering it). Read-only, like `board/tasks.ts`. |
-| `operations/` | `init`, `create`, `update`, `retype`, `move`, `claim`, `link`, `flag`, `comment`, `remove`, `user`, `profile`, `config-edit`, `library` — validate fully, then write, every one of them under the board lock and refusing a document that changed underneath the handle. `board-template.ts` resolves the template that `init` copies and saves a config as a user template. It writes the user folder and never a board, so it takes no lock. `project-index.ts` records each project in `projects.json` of the user folder and lists the index joined with the central boards. `central-store.ts` reads and writes the key `central_store` of the user folder and allocates a folder in `.lpm_central` (`allocateCentralName` is pure, `createCentralBoardDir` creates the folder). `relocate.ts` (`relocateBoard`, `relocateBoardAsync`, `moveCentralStore`) moves a board, or every board of the store, between `<project>/.lpm` and the central store under the board lock: back the board up, copy, compare the two trees (file lists, sizes and SHA-256 digests), switch by replacing the file `<project>/.lpm/config.yml`, then delete the old files. A failure before the switch leaves the board where it was. The move renames no folder, because on Windows a folder rename fails while another program has a file below the folder open. `backup.ts` writes the one backup of each project in `<central_store>/.lpm_backups/<name>_backup` and restores a board from it, with the same copy and compare steps. Its switch still renames folders: a restore renames the board folder aside. Each of these operations has a sync version for the CLI and an async version that reports its progress, for the server. `storage/tree.ts` holds the copy and the comparison of a folder tree, in both versions. When the comparison finds a difference, it copies again, up to three times, because a background `git maintenance` process can repack `.git/objects` during the copy. `shared.ts` holds their common guards (`boardWrite`, `requireUnchanged`, `writeDocument`) and is intentionally not re-exported; `board-index.ts` renders and rewrites `.lpm/INDEX.md`. |
-| `validation/` | `check.ts` (read-only) and `fix.ts` (writes). `shared.ts` keeps them agreeing. `checks/library.ts` reports a `library:` reference to a missing document, an invalid reference and a library file whose name is not a valid id, as warnings that `--fix` does not repair. |
+| `operations/` | `init`, `create`, `update`, `retype`, `move`, `claim`, `link`, `flag`, `comment`, `remove`, `user`, `profile`, `config-edit`, `library`, `questions` — validate fully, then write, every one of them under the board lock and refusing a document that changed underneath the handle. `board-template.ts` resolves the template that `init` copies and saves a config as a user template. It writes the user folder and never a board, so it takes no lock. `project-index.ts` records each project in `projects.json` of the user folder and lists the index joined with the central boards. `central-store.ts` reads and writes the key `central_store` of the user folder and allocates a folder in `.lpm_central` (`allocateCentralName` is pure, `createCentralBoardDir` creates the folder). `relocate.ts` (`relocateBoard`, `relocateBoardAsync`, `moveCentralStore`) moves a board, or every board of the store, between `<project>/.lpm` and the central store under the board lock: back the board up, copy, compare the two trees (file lists, sizes and SHA-256 digests), switch by replacing the file `<project>/.lpm/config.yml`, then delete the old files. A failure before the switch leaves the board where it was. The move renames no folder, because on Windows a folder rename fails while another program has a file below the folder open. `backup.ts` writes the one backup of each project in `<central_store>/.lpm_backups/<name>_backup` and restores a board from it, with the same copy and compare steps. Its switch still renames folders: a restore renames the board folder aside. Each of these operations has a sync version for the CLI and an async version that reports its progress, for the server. `storage/tree.ts` holds the copy and the comparison of a folder tree, in both versions. When the comparison finds a difference, it copies again, up to three times, because a background `git maintenance` process can repack `.git/objects` during the copy. `worktree.ts` (`linkCheckout`, `copyBoard`, `mergeBoards`) gives a git worktree a board: a link to the board of the main checkout, or a copy with a copy record. `mergeBoards` compares each file of the copy and of the target with the digests of the record, renumbers in the copy the ids that both boards created, and writes the target with `withBoardWrite`, so that git sync commits the merge. `docs/worktrees.md` is the full reference. `shared.ts` holds their common guards (`boardWrite`, `requireUnchanged`, `writeDocument`) and is intentionally not re-exported; `board-index.ts` renders and rewrites `.lpm/INDEX.md`. |
+| `validation/` | `check.ts` (read-only) and `fix.ts` (writes). `shared.ts` keeps them agreeing. `checks/library.ts` reports a `library:` reference to a missing document, an invalid reference and a library file whose name is not a valid id, as warnings that `--fix` does not repair. `checks/questions.ts` reports the layout warnings of `questionSetProblems` (`src/shared/questions.ts`) for each consultation, and a consultation in a terminal status with an open question, as warnings that `--fix` does not repair. |
 
 `errors.ts` sits outside the stack: any layer may `throw new BoardError(message, details[])`.
 Each folder's `index.ts` carries a doc comment stating its contract — update it
@@ -285,13 +285,17 @@ Things to keep true here:
   beside `src/sync` on the far side of it: it may import core, shared and sync,
   and no core file may import it.
 
-  **Exception — the eleven pure rule modules of `src/shared`** may be imported
+  **Exception — the thirteen pure rule modules of `src/shared`** may be imported
   by core: `period-stance`, `work-unit`, `period-query`, `blocking`, `rollup`,
   `flag-rollup`, `dependency-rollup`, `cohesion`, `routing`,
-  `template-params` and `library-id`. These are single-source
-  definitions shared with the browser, kept import-free so they compile for both.
+  `template-params`, `library-id`, `activity` and `questions`. These are
+  single-source definitions shared with the browser, kept import-free so they
+  compile for both. `questions` imports `activity` and nothing else.
+  `activity` holds the marker of the activity section, which
+  `core/storage/activity.ts` re-exports. `questions` reads and writes the
+  question set in the body of a consultation (see `docs/consultations.md`).
   Core may never import `src/shared`'s DTOs, plans, changes, or anything else —
-  only these files that themselves import nothing.
+  only these files that themselves import nothing outside this list.
 - **Reshaping logic lives in `src/shared/plans/`, nowhere else.** A planner is
   a pure function from a `BoardView` to a `Change[]`; the web queues the result,
   the CLI and MCP hand it to `applyChanges`. Never write a second copy of
@@ -1719,15 +1723,34 @@ Things to keep true here:
   true` is the whole of "done"** — no code anywhere may test for the *name* of a
   status, and a board closing into `shipped` rolls up identically. **A parent
   already terminal is left alone**, so a deliberate `cancelled` is never
-  rewritten to `done`. **Reopening only ever corrects a contradiction** — a
-  closed parent with open work in it — because dragging every open ancestor
-  forward would churn the board each time anybody moved a card. And **the roll-up
+  rewritten to `done`. **A parent starts when the work inside it starts.** When
+  one child is active or terminal and the parent is neither, the parent moves
+  to the first active status. A parent that is already active keeps its active
+  status, so a feature in `in_review` does not go back to `in_progress`. **A
+  closed parent with open work in it reopens**, to the first active status when
+  one child has begun and to the default status when none has. The roll-up
+  never moves a parent back from an active status, because a person can start
+  a container by hand. A stopped child rolls up by its flag
+  (`src/shared/flag-rollup.ts`), never by a status name. And **the roll-up
   is never queued as a change**: the web applies it to the working copy so the
   canvas is honest before Push, and the engine derives it again on the way in,
   which is the same shape as `wouldCycle` (the client mirrors the rule, it does
   not own it). Two known edges are deliberately left to `check`: removing a
   subtree, and reparenting *out* of a container that the move completes — both
   would need the board reloaded mid-operation, which core operations do not do.
+- **Queue exclusion is board config, and `isExcludedFromQueue` is the one
+  definition.** The key `queue_excluded` in `.lpm/config.yml` holds a list of
+  issue ids. `queueExcludedOf` in `config/lookup.ts` reads it, and
+  `setQueueExcluded` in `operations/queue-excluded.ts` writes it as text, the
+  way `setPlanning` writes `planning`. `isExcludedFromQueue` in
+  `board/tasks/ranking.ts` is true for a listed issue and for each issue inside
+  it. `candidatesFor` and the simulator's `classify` act on it, so
+  `lpm task next`, MCP `next_tasks`, `lpm queue simulate` and `lpm queue agent`
+  agree. The web copy is `exclusionOf` in `web/src/features/queue/queue.ts`,
+  which reads `ConfigDto.queueExcluded`. Like a parked period, exclusion steers
+  what is offered and hides nothing: `currentTasks`, `resumableTasks` and
+  `lpm task start <id>` ignore it. `boardTemplateText` removes the key, because
+  the ids belong to one board.
 - **There are two edges between issues, and only one of them means anything to
   the engine.** `depends_on` orders work; `relates_to` implies nothing at all.
   There was a third — `informed_by`, "the research this rests on" — and it is
@@ -1838,6 +1861,13 @@ Things to keep true here:
   link) uses `root`. Code that names a board file in a message uses
   `displayPath`, which is relative to the parent of `lpmDir`. Never build a
   board path as `path.join(root, '.lpm', …)`: use the fields of `BoardPaths`.
+- **A worktree link changes `root`.** When `<checkout>/.lpm/config.yml` holds
+  the key `linked_project`, `resolveBoardDir` returns the board of the linked
+  project, with `root` set to that project and `linkedFrom` set to the
+  checkout. Code that writes a file for the checkout itself, such as the MCP
+  config of `lpm mcp setup` and `lpm agent`, uses `linkedFrom ?? root`. Every
+  other rule uses `root`, so it gives the same answer as in the main checkout
+  ([worktrees.md](worktrees.md)).
 
 ## CLI conventions
 
@@ -1883,6 +1913,11 @@ arithmetic lives in the command. `lpm upstream` is the same shape again: a
 report by default, one planner behind `--schedule`, and no idea of its own
 about what is upstream or what may be touched — both come from
 `src/shared/blocking.ts` and `src/shared/plans/upstream.ts`.
+`lpm questions` has one subcommand, `answer`. Without it, the command lists the
+questions of one consultation, read by `parseQuestionSet`. `answer` is one
+`answerQuestion` call (`operations/questions.ts`), which checks the question
+number and the option letter and writes the body with `updateNode`. The
+command decides nothing about the layout of a question.
 
 Each `src/cli/commands/*.ts` exports `help: string` and `run(args): number`, and
 is registered in the `commands` + `summaries` maps in [src/cli/index.ts](../src/cli/index.ts)
@@ -2019,10 +2054,21 @@ the parent's `help` string rather than adding an unreachable one.
   it), then an accessor in `config/lookup.ts` rather than reads at the call site.
   A per-**type** flag costs more, because `typeSchema` is shared by all three
   namespaces: declare it there, restrict it with `checkTypeFlag` (the one guard
-  behind both `generic` and `atomic`), add the field to `TypeDef` in
+  behind `generic`, `atomic` and `questions`), add the field to `TypeDef` in
   `model/types.ts`, and — if a front end needs it — to `TypeDto` in
   `src/shared/model.ts` and `toTypes` in `sync/dto.ts`. A flag no namespace
-  guard rejects is a typo nobody will ever be told about.
+  guard rejects is a typo nobody will ever be told about. `questions` is the
+  worked example of a flag that a front end reads: it also has a field on
+  `TypeRow` in `web/src/features/config/model.ts`, a chip in `TypeCard.svelte`
+  and a key in the output of the MCP tool `board_overview`.
+- **New part of a consultation question**: a value in `QuestionPart`, a
+  heading in `QUESTION_PART_HEADINGS` and its aliases in `PART_ALIASES`, a field
+  on `Question` and a `case` in `parseQuestion` (all in
+  `src/shared/questions.ts`), then the part in `QuestionCard.svelte`, a row in
+  the layout table of `docs/consultations.md` and of the skill
+  `lpm-consultations`, and a case in `test/questions.test.ts`. A warning about
+  the part goes in `questionSetProblems`, so `lpm check` and the web app report
+  it with the same sentence.
 - **New profile scope rule**: the field in `ProfileScope` (`model/profile.ts`),
   the key in `profile/schema.ts`, and both `resolveScope` and `inScope` in
   `board/scope.ts` — plus a line in `describeScope`, since every surface that

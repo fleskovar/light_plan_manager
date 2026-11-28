@@ -214,6 +214,7 @@ describe('writeRemoteMapping', () => {
     test: 'Story',
     review: 'Story',
     research: 'Story',
+    consultation: 'Story',
     sub_task: 'Sub-task',
   };
 

@@ -19,7 +19,9 @@ import {
   hasResources,
   ignoresPeriods,
   isGenericResource,
+  queueExcludedOf,
   requireCurrentUser,
+  setQueueExcluded,
   simulateQueue,
 } from '../../core/index.js';
 import { requireBoard } from '../context.js';
@@ -40,6 +42,9 @@ export const help = `Work the queue through as one person: predict the order, or
 Usage
   lpm queue simulate [options]
   lpm queue agent [options]
+  lpm queue excluded             List the issues the queue does not offer
+  lpm queue exclude <id>...      Stop offering these issues and everything inside them
+  lpm queue include <id>...      Offer these issues again
 
 Simulate options
       --user <id|name>   Simulate a person on the roster
@@ -148,7 +153,20 @@ If you use a profile, its scope narrows the simulation of *you*, because that is
 the queue you are actually offered. Simulating somebody else uses the whole
 board: you do not hold their profile.
 
+Excluding part of the plan
+
+\`lpm queue exclude\` writes the key \`queue_excluded\` in .lpm/config.yml. The key
+holds a list of issue ids. An excluded issue also excludes every issue inside
+it, so excluding an epic removes each story under it from \`lpm task next\`,
+\`lpm queue simulate\`, \`lpm queue agent\`, the MCP tools and the web queue.
+No document changes, and \`lpm task start <id>\` still starts an excluded issue.
+\`lpm queue include\` removes ids from the key. The key is shared with the team
+like the rest of the config. The queue panel of \`lpm ui\` edits the same key.
+
 Examples
+  lpm queue excluded
+  lpm queue exclude LP-12 LP-40
+  lpm queue include LP-12
   lpm queue simulate
   lpm queue simulate --user alice
   lpm queue simulate --team
@@ -262,6 +280,7 @@ function skipLine(skip: SimulationSkip): string {
     routing: skip.holder ? `assigned to ${holder}` : 'assigned to nobody — try --unassigned',
     squad: `${period} is owned by a squad you are not a member of`,
     parked: `${period} is switched off — try --parked`,
+    excluded: 'excluded from the queue — see lpm queue excluded',
     blocked: `waiting on ${skip.blockedBy.map((issue) => issue.id).join(', ')}`,
     ready: 'ready, but the run stopped at --limit',
   };
@@ -659,6 +678,42 @@ function runAgent(args: string[]): number {
   return 0;
 }
 
+/** The excluded issues, one line each, with the title the reader knows them by. */
+function reportExcluded(board: LoadedBoard): void {
+  const ids = queueExcludedOf(board.config);
+  out(bold('Excluded from the queue'));
+  if (!ids.length) {
+    out(dim('  nothing — the queue offers the whole board'));
+    return;
+  }
+  for (const id of ids) {
+    const issue = board.byId.get(id);
+    out(`  ${bold(pad(id, 8))}${issue ? clip(issue.title, TITLE_WIDTH) : yellow('no such issue')}`);
+  }
+}
+
+function runExcluded(sub: 'excluded' | 'exclude' | 'include', rest: string[]): number {
+  const { positionals } = parseArgs({ args: rest, allowPositionals: true, options: {} });
+  const board = requireBoard();
+  if (sub === 'excluded') {
+    reportExcluded(board);
+    return 0;
+  }
+  if (!positionals.length) {
+    throw new BoardError(`Name the issues to ${sub}`, [`lpm queue ${sub} LP-12 LP-40`]);
+  }
+  const current = [...queueExcludedOf(board.config)];
+  const named = positionals.map((id) => board.byId.get(id)?.id ?? board.byId.get(id.toUpperCase())?.id ?? id);
+  const next =
+    sub === 'exclude'
+      ? [...current, ...named]
+      : current.filter((id) => !named.includes(id));
+  const result = setQueueExcluded(board.paths, next);
+  if (!result.changed) out(dim('  nothing changed'));
+  reportExcluded(requireBoard());
+  return 0;
+}
+
 export function run(args: string[]): number {
   const sub = args[0];
   if (!sub || sub.startsWith('-')) {
@@ -668,5 +723,8 @@ export function run(args: string[]): number {
   const rest = args.slice(1);
   if (sub === 'simulate') return runSimulate(parseSimulateValues(rest));
   if (sub === 'agent') return runAgent(rest);
-  throw new BoardError(`Unknown subcommand "${sub}"`, ['Expected: simulate or agent.']);
+  if (sub === 'excluded' || sub === 'exclude' || sub === 'include') return runExcluded(sub, rest);
+  throw new BoardError(`Unknown subcommand "${sub}"`, [
+    'Expected: simulate, agent, excluded, exclude or include.',
+  ]);
 }

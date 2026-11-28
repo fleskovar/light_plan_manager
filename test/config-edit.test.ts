@@ -248,7 +248,7 @@ describe('adding and removing a type', () => {
 
     const board = reload(paths);
     expect(board.config.issue_types.research).toBeUndefined();
-    expect(board.config.hierarchy[3]).toEqual(['user_story', 'bug', 'test', 'review']);
+    expect(board.config.hierarchy[3]).toEqual(['user_story', 'bug', 'test', 'review', 'consultation']);
   });
 });
 
@@ -265,7 +265,8 @@ describe('statuses', () => {
     expect(board.config.statuses[2]).toMatchObject({ id: 'doing', label: 'Doing', active: true });
     expect(board.config.default_status).toBe('inbox');
     expect(findIssue(board, 'LP-4')!.status).toBe('doing');
-    expect(findIssue(board, 'LP-3')!.status).toBe('inbox');
+    // The status roll-up started LP-1, LP-2 and LP-3 with LP-4.
+    expect(findIssue(board, 'LP-3')!.status).toBe('doing');
     expect(result.rewritten).toBe(4);
     expect(errorsOf(paths)).toEqual([]);
   });
@@ -286,7 +287,7 @@ describe('statuses', () => {
   it('refuses to remove a status that an issue holds, and removes one that no issue holds', () => {
     const paths = seed();
     const error = refusal(() => editBoardConfig(paths, [{ op: 'remove-status', status: 'in_progress' }]));
-    expect(error.details[0]).toBe('1 issue has this status, for example LP-4.');
+    expect(error.details[0]).toBe('4 issues have this status, for example LP-1.');
 
     editBoardConfig(paths, [{ op: 'remove-status', status: 'ready' }]);
     expect(reload(paths).config.statuses.map((status) => status.id)).not.toContain('ready');

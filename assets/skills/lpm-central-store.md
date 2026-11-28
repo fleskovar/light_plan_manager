@@ -1,6 +1,6 @@
 ---
 name: lpm-central-store
-description: Where a light-plan board keeps its documents, and how to operate the central store and the project index. Load this when `.lpm/config.yml` holds only the key `store:`, when a path in a message points into `.lpm_central`, when a task mentions the central store, `central_store`, `lpm set central_store`, `lpm config`, `lpm store` (show, move, list, backup, backups, restore), a backup in `.lpm_backups`, `lpm projects`, `projects.json`, `lpm init --central` or `--local`, `lpm git join --central`, the "All projects" page of the web app, or an error such as "The board pointer ... holds no board" or "The central store is already ...".
+description: Where a light-plan board keeps its documents, and how to operate the central store and the project index. Load this when `.lpm/config.yml` holds only the key `store:`, when a path in a message points into `.lpm_central`, when a task mentions the central store, `central_store`, `lpm set central_store`, `lpm config`, `lpm store` (show, move, list, backup, backups, restore), a backup in `.lpm_backups`, `lpm projects`, `projects.json`, `lpm init --central` or `--local`, `lpm git join --central`, the "All projects" page of the web app, a git worktree without a board, `lpm worktree` (link, unlink, copy, merge), the key `linked_project:` or `worktree.json`, or an error such as "The board pointer ... holds no board", "The worktree link ... holds no board" or "The central store is already ...".
 roles:
   - developer
   - pm
@@ -46,6 +46,29 @@ files directly:
   folder. Join it to the parent of the folder that `lpm store` prints.
 - **`related_files`** on an issue are always relative to the project folder,
   whatever the store.
+- **`.lpm/config.yml` that holds only `linked_project:` is a worktree link.**
+  The checkout is a git worktree, and every command uses the board of the
+  project that the key names. `lpm store` prints `linked <worktree>` first.
+  Read and write the board through `lpm` or MCP, as in the main checkout.
+
+## Git worktrees
+
+A new git worktree has no `.lpm` folder when the repository ignores `.lpm/`.
+A command there fails with "No light-plan board found", and the error names
+`lpm worktree link` and `lpm worktree copy`.
+
+| Command | What it does |
+| --- | --- |
+| `lpm worktree` | Shows how this checkout reaches its board: linked, a copy, local, central, a parent folder, or none |
+| `lpm worktree link` | Writes the key `linked_project` (the main checkout) to `<worktree>/.lpm/config.yml`. Every command then uses the board of the main checkout. |
+| `lpm worktree copy` | Copies the board of the main checkout into `<worktree>/.lpm`, and writes `worktree.json` |
+| `lpm worktree merge [--dry-run]` | Brings the changes of the copy back. Exits 1 and writes nothing when both boards changed one file. |
+
+Prefer the link: each change is in the main board at once, so remote sync and
+git sync of that board include it. Use a copy only when a person asks for a
+separate board. Run `lpm worktree merge` before the worktree is removed. Never
+pass `--prefer` or `--replace` on your own: each one discards a version of a
+file. Report the conflicts and ask the person.
 
 ## Rules for an agent
 
@@ -187,8 +210,11 @@ a board shows that page when a central store is set.
 | `Could not move the board <name>: ...` | One board failed during `--move`. | Report the message. The same command run again continues. |
 | `Could not move <folder> aside` / `Nothing was moved` | A program holds a file of the board open (Windows). | Ask the person to close it, then run the move again. |
 | `The board is already in the central store` / `... in its project` | The board is already where `--to` asks. | Nothing to do. |
+| `The worktree link in <worktree>/.lpm/config.yml names <dir>, which holds no board.` | The main checkout moved, or its board was removed. | Ask the person where the project is now. A person runs `lpm worktree link --to <dir>`. |
+| `Not merged: <n> files changed in both boards` | `lpm worktree merge` found conflicts. | Report the listed files. The person chooses `--prefer from` or `--prefer into`. |
 
 ## Reference
 
 `docs/central-store.md` in the light-plan repository is the full guide, with
-the decisions behind the design and the known issues.
+the decisions behind the design and the known issues. `docs/worktrees.md` is
+the guide to `lpm worktree`.

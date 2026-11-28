@@ -15,6 +15,7 @@ import {
 } from '../storage/user.js';
 import { configWithExperimental } from './experimental.js';
 import { configWithPlanning } from './planning.js';
+import { configWithQueueExcluded } from './queue-excluded.js';
 
 /**
  * Board templates: the config files that `lpm init` copies into a new board.
@@ -148,17 +149,24 @@ export function readBoardTemplate(template: string): { text: string; name: strin
 }
 
 /**
- * The text of a board config without the keys `planning` and `experimental`
- * and without the keys of `BOARD_ONLY_KEYS`. Every other key stays as the
- * board wrote it.
+ * The text of a board config without the keys `planning`, `experimental` and
+ * `queue_excluded`, and without the keys of `BOARD_ONLY_KEYS`. Every other key
+ * stays as the board wrote it.
  *
- * `configWithPlanning` and `configWithExperimental` remove their key from the
- * text, with the comment that the command wrote above it. The other keys are
+ * `configWithPlanning`, `configWithExperimental` and `configWithQueueExcluded`
+ * remove their key from the text, with the comment that the command wrote
+ * above it. The key `queue_excluded` holds issue ids of this board, which a
+ * new board does not have. The other keys are
  * removed from the `yaml` document. A template does not hold `experimental`,
  * because a new board must not show features whose packages nobody installed.
  */
 export function boardTemplateText(configText: string): string {
-  const doc = parseDocument(configWithExperimental(configWithPlanning(configText, 'periods'), false));
+  const doc = parseDocument(
+    configWithQueueExcluded(
+      configWithExperimental(configWithPlanning(configText, 'periods'), false),
+      [],
+    ),
+  );
   for (const { key, keepComment } of BOARD_ONLY_KEYS) deleteKey(doc, key, keepComment);
   return doc.toString({ lineWidth: 0, flowCollectionPadding: false });
 }

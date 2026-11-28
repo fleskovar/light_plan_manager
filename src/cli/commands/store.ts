@@ -78,6 +78,7 @@ function boardHere(): BoardPaths {
 
 function show(): number {
   const paths = boardHere();
+  if (paths.linkedFrom) out(`${pad('linked', 9)}${paths.linkedFrom} ${dim('(`lpm worktree` shows the link)')}`);
   if (isCentralBoard(paths)) {
     out(`${pad('central', 9)}${paths.lpmDir}`);
     out(`${pad('project', 9)}${paths.root}`);

@@ -275,7 +275,8 @@ export function run(args: string[]): number {
     const board = scope === 'project' ? findBoardPaths(project) : null;
     const entry = buildEntry({
       onPath: lpmOnPath(),
-      root: board?.root ?? project,
+      // A linked worktree keeps its own root, so that the server follows the link.
+      root: board?.linkedFrom ?? board?.root ?? project,
       user: values.user,
       profile: values.profile,
       readOnly: values['read-only'] === true,

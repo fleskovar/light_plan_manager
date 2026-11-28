@@ -42,10 +42,10 @@ describe('built-in templates', () => {
       ['program'],
       ['epic'],
       ['feature'],
-      ['user_story', 'bug', 'test', 'review', 'research'],
+      ['user_story', 'bug', 'test', 'review', 'research', 'consultation'],
       ['sub_task'],
     ]);
-    for (const type of ['bug', 'user_story', 'test', 'review', 'research']) {
+    for (const type of ['bug', 'user_story', 'test', 'review', 'research', 'consultation']) {
       expect(depthOfType(config!, 'issue', type)).toBe(3);
     }
   });
@@ -59,7 +59,7 @@ describe('built-in templates', () => {
 
   it('scrum makes the delivery level the unit of work, and nothing above it', () => {
     const { config } = parse(readFileSync(builtinTemplatePath('scrum'), 'utf8'));
-    for (const type of ['user_story', 'bug', 'test', 'review', 'research']) {
+    for (const type of ['user_story', 'bug', 'test', 'review', 'research', 'consultation']) {
       expect(isAtomicType(config!, type)).toBe(true);
     }
     for (const type of ['program', 'epic', 'feature', 'sub_task']) {

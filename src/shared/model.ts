@@ -58,6 +58,11 @@ export interface TypeDto {
    * it has children, and what is nested inside it does not.
    */
   atomic: boolean;
+  /**
+   * True for an issue type whose body holds a question set (`questions.ts`).
+   * Absent in a file that `lpm export` wrote before the flag existed.
+   */
+  questions?: boolean;
 }
 
 export interface StatusDto {
@@ -90,6 +95,18 @@ export interface ConfigDto {
    * existed has none; read it through `plansWithPeriods`.
    */
   planning: Planning;
+  /**
+   * The ids of the issues that the queue does not offer, as the key
+   * `queue_excluded` in config.yml holds them. An excluded issue also excludes
+   * every issue inside it. Absent in a file that `lpm export` wrote before the
+   * key existed. Read it with `excludedIdsOf`.
+   */
+  queueExcluded?: string[];
+}
+
+/** The ids of the issues that the queue does not offer. Empty when the config holds none. */
+export function excludedIdsOf(config: Pick<ConfigDto, 'queueExcluded'>): readonly string[] {
+  return config.queueExcluded ?? [];
 }
 
 /**

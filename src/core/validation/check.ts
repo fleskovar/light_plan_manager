@@ -10,6 +10,8 @@ import {
   checkIssues,
   checkLibrary,
   checkPeriods,
+  checkQueueExcluded,
+  checkQuestions,
   checkRemoteScopes,
   checkResources,
   checkFlagRollup,
@@ -25,10 +27,12 @@ export function checkBoard(board: LoadedBoard): Problem[] {
   for (const kind of KINDS) checkCollection(board, kind, problems);
   checkIssues(board, problems);
   checkPeriods(board, problems);
+  checkQueueExcluded(board, problems);
   checkResources(board, problems);
   checkSquads(board, problems);
   checkTemplates(board, problems);
   checkLibrary(board, problems);
+  checkQuestions(board, problems);
   checkRollup(board, problems);
   checkFlagRollup(board, problems);
   checkDependencies(board, problems);

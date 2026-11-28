@@ -1,7 +1,7 @@
 # light-plan board config -- Scrum template
 #
 # Hierarchy follows the common SAFe/Scrum breakdown:
-#   Program > Epic > Feature > User Story | Bug | Test | Review | Research > Sub-task
+#   Program > Epic > Feature > User Story | Bug | Test | Review | Research | Consultation > Sub-task
 #
 # Edit freely. `lpm check` validates this file and the board against it.
 # Attribute types: string, text, int, float, bool, date, enum, array
@@ -25,7 +25,8 @@ key_prefix: LP
 # children agree on, and into the first one declared here when they do not.
 #
 # `active: true` marks work in progress, which is where `lpm task start` moves
-# an issue and what `lpm task current` lists.
+# an issue and what `lpm task current` lists. When an issue inside a container
+# becomes active or finished, the container moves to the first active status.
 statuses:
   - id: backlog
     label: Backlog
@@ -54,7 +55,7 @@ hierarchy:
   - program
   - epic
   - feature
-  - [user_story, bug, test, review, research]
+  - [user_story, bug, test, review, research, consultation]
   - sub_task
 
 # ---------------------------------------------------------------------------
@@ -521,6 +522,86 @@ issue_types:
       that cannot start until this is answered should say so:
 
           lpm link <new-issue> --depends-on <this-id>
+
+  # A set of questions for a senior developer or engineer. Each question says
+  # why it matters, what must be answered, how to collect the answer and what
+  # is still unknown. It lists the options with their pros and cons, and names
+  # the recommended option with the reason.
+  #
+  # `questions: true` tells light-plan that the body holds questions in this
+  # layout. The web app then shows each question with its options as buttons
+  # and an answer form, and the person answers there or with
+  # `lpm questions answer`. `lpm check` warns about a question with a broken
+  # layout. Give the issues that wait for the answers a `depends_on` on this one.
+  consultation:
+    label: Consultation
+    atomic: true
+    questions: true
+    attributes:
+      reviewer:
+        type: string
+        description: Who answers the questions, by name or resource id
+      needed_by:
+        type: date
+        description: The date by which the waiting work needs the answers
+      story_points:
+        type: int
+        description: Relative size, Fibonacci (1, 2, 3, 5, 8, 13)
+      priority:
+        type: enum
+        values: [critical, high, medium, low]
+        default: medium
+      labels:
+        type: array
+        default: []
+    body: |
+      ## Request
+
+      What you ask, who answers, by which date, and which issues wait for the answers.
+
+      ## Context
+
+      The situation that the reviewer must know to answer. Use 120 words or fewer.
+
+      ## Q1. The question, in one sentence
+
+      ### Why it matters
+
+      What the answer decides, and what goes wrong without it.
+
+      ### What must be answered
+
+      The exact answer that you need: a choice, a number, a yes or a no.
+
+      ### How to collect the answer
+
+      Where the information is, and how the reviewer can check it.
+
+      ### Known unknowns
+
+      - What you do not know, and what you did not verify
+
+      ### Options
+
+      #### A. The first option
+
+      What this option does.
+
+      - Pro: An advantage, with a number or a source
+      - Con: A disadvantage, with a number or a source
+
+      #### B. The second option
+
+      What this option does.
+
+      - Pro: An advantage, with a number or a source
+      - Con: A disadvantage, with a number or a source
+
+      ### Recommendation
+
+      Option A. The reason, and what the team loses with this option.
+
+      ### Answer
 
   sub_task:
     label: Sub-task

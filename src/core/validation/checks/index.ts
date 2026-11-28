@@ -15,6 +15,8 @@ export { checkIndex } from './index-file.js';
 export { checkIssues } from './issues.js';
 export { checkLibrary } from './library.js';
 export { checkPeriods } from './periods.js';
+export { checkQueueExcluded } from './queue.js';
+export { checkQuestions } from './questions.js';
 export { checkRemoteScopes } from './remotes.js';
 export { checkResources } from './resources.js';
 export { checkFlagRollup, checkRollup } from './rollup.js';

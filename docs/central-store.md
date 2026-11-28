@@ -117,6 +117,11 @@ Every `lpm` command, the MCP server (`lpm mcp --root <project>`) and `lpm ui`
 find the board this way. A pointer to a folder without `config.yml`, or to
 another pointer, fails with an error that names both paths.
 
+A `.lpm/config.yml` can also hold the key `linked_project`, which links a git
+worktree to the board of another project folder. When that project has a
+central board, the link follows its pointer. [`worktrees.md`](worktrees.md)
+describes the link.
+
 **`project.json`** in the central board folder names the project folder, in the
 key `project_path`. `lpm store list` and the landing page read it to show the
 project of each board, and the landing page reveals `<project>/.lpm` from it.

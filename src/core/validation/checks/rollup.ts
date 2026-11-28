@@ -18,12 +18,15 @@ import { at } from '../shared.js';
 export function checkRollup(board: LoadedBoard, problems: Problem[]): void {
   for (const rollup of boardRollups(board)) {
     const closing = isTerminalStatus(board.config, rollup.to);
+    const reopening = isTerminalStatus(board.config, rollup.from);
     problems.push({
       level: 'warn',
       path: at(board, rollup.issue),
       message: closing
         ? `is "${rollup.from}" but every issue inside it is finished; roll it up to "${rollup.to}"`
-        : `is "${rollup.from}" but has open work inside it; reopen it as "${rollup.to}"`,
+        : reopening
+          ? `is "${rollup.from}" but has open work inside it; reopen it as "${rollup.to}"`
+          : `is "${rollup.from}" but work inside it has started; start it as "${rollup.to}"`,
       fixable: true,
     });
   }

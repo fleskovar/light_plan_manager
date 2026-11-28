@@ -256,7 +256,9 @@ Load `lpm-writing` before you write a comment. It has the style rules and a
 template for each kind of comment: claim, progress, flag, handover, clear.
 
 When your work needs the approval of a senior developer or engineer, create a
-`review` issue and load `lpm-writing-reviews`. When you find a defect or a
+`review` issue and load `lpm-writing-reviews`. When you need a person to
+answer concrete questions before you can continue, create a consultation and
+load `lpm-consultations`. Do not guess the answers. When you find a defect or a
 question during the work, load `lpm-writing-items` before you write the bug or
 the research issue.
 

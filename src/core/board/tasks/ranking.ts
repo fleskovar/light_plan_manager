@@ -5,6 +5,7 @@ import {
   isTerminalStatus,
   priorityAttributeOf,
   prefixFor,
+  queueExcludedOf,
 } from '../../config/lookup.js';
 import type { Issue, Period, Resource } from '../../model/types.js';
 import { numberOf } from '../../storage/state.js';
@@ -240,6 +241,28 @@ export function isParked(board: LoadedBoard, issue: Issue): boolean {
 }
 
 /**
+ * Whether the board excludes an issue from the queue. True when the key
+ * `queue_excluded` in `.lpm/config.yml` lists the issue or one of its
+ * ancestors.
+ *
+ * This is the one definition of "excluded", and `candidatesFor` and the
+ * simulator's `classify` are the places that act on it. An excluded issue
+ * stays reachable by id, like parked work. @see operations/queue-excluded.ts
+ */
+export function isExcludedFromQueue(board: LoadedBoard, issue: Issue): boolean {
+  const excluded = queueExcludedOf(board.config);
+  if (!excluded.length) return false;
+  const seen = new Set<string>();
+  let current: Issue | undefined = issue;
+  while (current && !seen.has(current.id)) {
+    if (excluded.includes(current.id)) return true;
+    seen.add(current.id);
+    current = current.parentId ? board.byId.get(current.parentId) : undefined;
+  }
+  return false;
+}
+
+/**
  * Whether the squad owning the sprint an issue is scheduled in keeps it from
  * this resource. A period with no squad is the normal case and bars nobody;
  * the whole team (`null`) and a board planning by queue are never barred,
@@ -447,6 +470,7 @@ function candidatesFor(
     if (issue.flag) continue;
     if (options.scope && !inScope(options.scope, issue)) continue;
     if (!options.includeParked && isParked(board, issue)) continue;
+    if (isExcludedFromQueue(board, issue)) continue;
 
     const route = resource ? routeFor(board, issue, resource, options) : teamRoute(board, issue);
     if (!route) continue;

@@ -522,7 +522,8 @@ describe.skipIf(!live || missing.length > 0)(`jira integration${reason}`, () => 
     const active = await issue(keyOf('Refunds'));
     expect(active.fields.status.name).toBe('In Progress');
 
-    const open = await issue(keyOf('Card payments'));
+    // Chargebacks holds no started work, so the status roll-up leaves it open.
+    const open = await issue(keyOf('Chargebacks'));
     expect(open.fields.status.name).toBe('To Do');
   });
 

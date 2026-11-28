@@ -73,8 +73,31 @@ describe('rolledUpStatus', () => {
     expect(rolledUpStatus('done', ['backlog', 'ready'], rules)).toBe('backlog');
   });
 
-  it('does not drag an open parent forward', () => {
-    expect(rolledUpStatus('backlog', ['in_progress', 'done'], rules)).toBeNull();
+  it('starts an open parent when one child is active', () => {
+    expect(rolledUpStatus('backlog', ['in_progress', 'backlog'], rules)).toBe('in_progress');
+    expect(rolledUpStatus('ready', ['in_progress', 'done'], rules)).toBe('in_progress');
+  });
+
+  it('starts an open parent when one child is finished and another is open', () => {
+    expect(rolledUpStatus('backlog', ['done', 'backlog'], rules)).toBe('in_progress');
+  });
+
+  it('leaves an open parent alone when no child has started', () => {
+    expect(rolledUpStatus('backlog', ['backlog', 'ready'], rules)).toBeNull();
+  });
+
+  it('keeps the active status that a parent already holds', () => {
+    const review: StatusRules = {
+      ...rules,
+      isActive: (status) => status === 'in_progress' || status === 'in_review',
+    };
+    expect(rolledUpStatus('in_review', ['in_progress', 'backlog'], review)).toBeNull();
+    expect(rolledUpStatus('in_progress', ['backlog', 'backlog'], review)).toBeNull();
+  });
+
+  it('starts nothing on a board with no active status', () => {
+    const idle: StatusRules = { ...rules, isActive: () => false, activeStatus: null };
+    expect(rolledUpStatus('backlog', ['done', 'backlog'], idle)).toBeNull();
   });
 
   it('rolls nothing up on a board with no end state', () => {
@@ -87,7 +110,7 @@ describe('moveNode roll-up', () => {
   it('closes the feature and the epic when the last story is done', () => {
     const paths = seed();
     setStatus(paths, 'LP-4', 'done');
-    expect(statusOf(reload(paths), 'LP-3')).toBe('backlog');
+    expect(statusOf(reload(paths), 'LP-3')).toBe('in_progress');
 
     const board = setStatus(paths, 'LP-5', 'done');
     expect(statusOf(board, 'LP-3')).toBe('done');
@@ -101,9 +124,9 @@ describe('moveNode roll-up', () => {
     const board = reload(paths);
     const result = moveIssue(board, findIssue(board, 'LP-5')!, { status: 'done' });
     expect(result.rollups.map((entry) => [entry.issue.id, entry.from, entry.to])).toEqual([
-      ['LP-3', 'backlog', 'done'],
-      ['LP-2', 'backlog', 'done'],
-      ['LP-1', 'backlog', 'done'],
+      ['LP-3', 'in_progress', 'done'],
+      ['LP-2', 'in_progress', 'done'],
+      ['LP-1', 'in_progress', 'done'],
     ]);
   });
 
@@ -117,12 +140,43 @@ describe('moveNode roll-up', () => {
     expect(statusOf(board, 'LP-1')).toBe('in_progress');
   });
 
+  it('starts the feature, the epic and the program when a story starts', () => {
+    const paths = seed();
+    const board = setStatus(paths, 'LP-4', 'in_progress');
+    expect(statusOf(board, 'LP-3')).toBe('in_progress');
+    expect(statusOf(board, 'LP-2')).toBe('in_progress');
+    expect(statusOf(board, 'LP-1')).toBe('in_progress');
+    const entries = parseActivity(findIssue(board, 'LP-3')!.body);
+    expect(entries.at(-1)!.heading).toBe('status rolled up: backlog → in_progress');
+    expect(entries.at(-1)!.text).toBe('Work inside it has started.');
+  });
+
+  it('starts the containers when one story of two is finished', () => {
+    const paths = seed();
+    const board = setStatus(paths, 'LP-4', 'done');
+    expect(statusOf(board, 'LP-3')).toBe('in_progress');
+    expect(statusOf(board, 'LP-1')).toBe('in_progress');
+  });
+
+  it('starts a container when an issue is created inside it in an active status', () => {
+    const paths = seed();
+    createIssue(reload(paths), {
+      type: 'user_story',
+      title: 'Guest refund',
+      parentId: 'LP-3',
+      status: 'in_progress',
+    });
+    const board = reload(paths);
+    expect(statusOf(board, 'LP-3')).toBe('in_progress');
+    expect(statusOf(board, 'LP-2')).toBe('in_progress');
+  });
+
   it('records the roll-up in the parent\'s activity section', () => {
     const paths = seed();
     setStatus(paths, 'LP-4', 'done');
     const board = setStatus(paths, 'LP-5', 'done');
     const entries = parseActivity(findIssue(board, 'LP-3')!.body);
-    expect(entries.at(-1)!.heading).toBe('status rolled up: backlog → done');
+    expect(entries.at(-1)!.heading).toBe('status rolled up: in_progress → done');
   });
 
   it('takes a flag off a container it closes', () => {
@@ -158,7 +212,7 @@ describe('moveNode roll-up', () => {
     const board = reload(paths);
     const result = moveIssue(board, findIssue(board, 'LP-5')!, { status: 'done', rollUp: false });
     expect(result.rollups).toEqual([]);
-    expect(statusOf(reload(paths), 'LP-3')).toBe('backlog');
+    expect(statusOf(reload(paths), 'LP-3')).toBe('in_progress');
   });
 
   it('unblocks work waiting on the feature', () => {
@@ -216,6 +270,26 @@ describe('check and fix', () => {
 
     applyFixes(reload(paths));
     expect(statusOf(reload(paths), 'LP-3')).toBe('backlog');
+  });
+
+  it('reports a container that did not start with its work, and fixes it', () => {
+    const paths = seed();
+    let board = reload(paths);
+    moveIssue(board, findIssue(board, 'LP-4')!, { status: 'in_progress', rollUp: false });
+
+    board = reload(paths);
+    const problems = checkBoard(board).filter((problem) =>
+      problem.message.includes('work inside it has started'),
+    );
+    expect(problems).toHaveLength(3);
+    expect(problems.every((problem) => problem.fixable)).toBe(true);
+
+    applyFixes(reload(paths));
+    board = reload(paths);
+    expect(statusOf(board, 'LP-3')).toBe('in_progress');
+    expect(statusOf(board, 'LP-2')).toBe('in_progress');
+    expect(statusOf(board, 'LP-1')).toBe('in_progress');
+    expect(boardRollups(board)).toEqual([]);
   });
 
   it('says nothing about a board that is in step', () => {
