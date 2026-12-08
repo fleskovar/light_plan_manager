@@ -60,6 +60,8 @@ function issue(id: string, parentId: string | null = null, depth = 0): IssueDto 
     dependsOn: [],
     relatesTo: [],
     relatedFiles: [],
+    actions: [],
+    actionTriggers: [],
   };
 }
 

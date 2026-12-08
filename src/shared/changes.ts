@@ -52,6 +52,24 @@ export interface NodePatch {
 
   /** Squads only: resource ids belonging to this squad. */
   members?: string[];
+
+  /**
+   * Issues and templates, on a create: copy the actions of the document
+   * `from` onto the new one, with their run state. `lpm copy` and
+   * `lpm template apply` set it. `src/sync/patch.ts` writes it with
+   * `copyActions`, after every document of the push exists.
+   * @see docs/actions.md
+   */
+  actionsFrom?: ActionsFrom;
+}
+
+export interface ActionsFrom {
+  /** The document whose `_actions.md` is copied. */
+  from: string;
+  /** Source id -> the id to read instead, for the explicit source ids of each trigger. */
+  rename?: Record<string, string>;
+  /** Parameter values for the title, the command and the prompt of each action. */
+  params?: Record<string, unknown>;
 }
 
 export interface CreateChange {
@@ -106,6 +124,14 @@ export function remapPatch(patch: NodePatch, idMap: Record<string, string>): Nod
     const value = next[field];
     if (value) next[field] = value.map(at);
   }
+  if (next.actionsFrom) {
+    const { from, rename } = next.actionsFrom;
+    next.actionsFrom = {
+      ...next.actionsFrom,
+      from: at(from),
+      ...(rename ? { rename: Object.fromEntries(Object.entries(rename).map(([id, to]) => [id, at(to)])) } : {}),
+    };
+  }
   return next;
 }
 
@@ -117,6 +143,9 @@ export function patchReferences(patch: NodePatch): string[] {
     if (typeof value === 'string') ids.push(value);
   }
   for (const field of ID_LISTS) ids.push(...(patch[field] ?? []));
+  if (patch.actionsFrom) {
+    ids.push(patch.actionsFrom.from, ...Object.values(patch.actionsFrom.rename ?? {}));
+  }
   return ids;
 }
 

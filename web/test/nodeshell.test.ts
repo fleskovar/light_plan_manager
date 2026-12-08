@@ -21,6 +21,8 @@ function makeData(overrides: Partial<CanvasNodeData> = {}): CanvasNodeData {
       assignee: null,
       flag: null,
       relatedFiles: [],
+      actions: [],
+      actionTriggers: [],
       created: '2026-01-01',
       author: 'RS-1',
     },

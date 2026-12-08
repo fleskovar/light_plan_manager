@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { BoardError, findBoardPaths, recordProjectQuietly } from '../core/index.js';
+import { enableAutoActions, findBoardPaths, recordProjectQuietly } from '../core/index.js';
+import * as actions from './commands/actions.js';
+import { describeAutoRun } from './commands/actions.js';
 import * as agent from './commands/agent/index.js';
 import * as check from './commands/check.js';
 import * as comment from './commands/comment.js';
@@ -40,7 +42,7 @@ import * as template from './commands/template.js';
 import * as ui from './commands/ui.js';
 import * as upgrade from './commands/upgrade.js';
 import * as upstream from './commands/upstream.js';
-import { bold, dim, err, out, pad, red, reportError } from './ui.js';
+import { bold, dim, err, out, pad, red, reportError, yellow } from './ui.js';
 
 interface Command {
   help: string;
@@ -60,6 +62,7 @@ const commands: Record<string, Command> = {
   rm,
   comment,
   flag,
+  actions,
   open,
   me,
   profile,
@@ -119,6 +122,7 @@ const aliases: Record<string, string> = {
   // Deliberately no `unflag` alias: `lpm unflag LP-3` would read as "clear it"
   // and would in fact raise one, because the id is the first positional.
   block: 'flag',
+  action: 'actions',
 };
 
 const summaries: Record<string, string> = {
@@ -134,6 +138,7 @@ const summaries: Record<string, string> = {
   rm: 'Delete a document and everything nested under it',
   comment: 'Write down how the work is going, and read what others wrote',
   flag: 'Say that work has stopped and why; clear it when it can resume',
+  actions: 'Commands and prompts an issue fires once, when a condition on the board holds',
   open: 'Open an issue, period or resource in your editor',
   me: 'Show or set who is using this checkout',
   profile: 'Use a profile: who you are, and which part of the board is yours',
@@ -189,6 +194,23 @@ function recordCurrentProject(): void {
   }
 }
 
+/**
+ * Fire the due auto actions after each write of this process: a command, the
+ * server of `lpm ui` and the server of `lpm mcp`. Each run is reported on
+ * stderr, because stdout belongs to the command, and to the protocol under
+ * `lpm mcp`.
+ */
+function startAutoActions(): void {
+  enableAutoActions({
+    report: (runs) => {
+      for (const run of runs) err(`${yellow('actions')} ${describeAutoRun(run)}`);
+    },
+    onError: (error) => {
+      err(`${yellow('actions')} the auto actions did not run: ${error instanceof Error ? error.message : String(error)}`);
+    },
+  });
+}
+
 function usage(): void {
   out(`${bold('lpm')} ${dim('— light-plan, a file-based issue tracker')}`);
   out();
@@ -205,6 +227,7 @@ function usage(): void {
   out(`  ${pad('LPM_USER', 16)}Act as this resource for one command`);
   out(`  ${pad('LPM_PROFILE', 16)}Profile file to use for one shell`);
   out(`  ${pad('LPM_GIT_OFFLINE', 16)}Work without the board's git remote; push later`);
+  out(`  ${pad('LPM_AUTO_ACTIONS', 16)}Set to 0 to fire no auto action after a change`);
   out();
   out(dim('Run `lpm <command> --help` for command options.'));
 }
@@ -248,6 +271,7 @@ function main(): number {
   }
 
   recordCurrentProject();
+  startAutoActions();
 
   try {
     return command.run(rest);

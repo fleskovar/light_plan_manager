@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { openActionsWindow } from '$lib/app/actions-window.js';
   import { canvasWindow, issueWindowLinks, openIssueWindow } from '$lib/app/issue-window.js';
   import { openLibraryWindow } from '$lib/app/library-window.js';
   import { neighbours } from '$lib/board/links.js';
@@ -28,7 +29,8 @@
   import Flag from '$features/panel/sections/Flag.svelte';
   import Neighbours from '$features/panel/sections/Neighbours.svelte';
   import type { Question } from '$shared';
-  import { parseQuestionSet } from '$shared';
+  import { isTempId, parseQuestionSet } from '$shared';
+  import { actionMark, holdsActions } from '$features/actions/model.js';
   import { AnswerDrafts, answeredBy, localDate } from '$features/questions/answer-drafts.svelte.js';
   import QuestionSet from '$features/questions/QuestionSet.svelte';
 
@@ -51,6 +53,11 @@
    * the body as a question set with an answer form for each question. An
    * answer stays in `AnswerDrafts` until the reader presses "Save answer",
    * which writes the answer into the body and pushes at once.
+   *
+   * The button "Actions" in the top bar opens the actions window of the
+   * issue (`ActionsWindow.svelte`), where each action gets its trigger and
+   * its command or prompt. Every issue type and every registry template that
+   * is not a folder holds actions.
    */
   interface Props {
     nodeId: string;
@@ -116,6 +123,22 @@
       ? neighbours(workspace.nodes, node.id)
       : { upstream: [], downstream: [], rolledUpUpstream: [], rolledUpDownstream: [] },
   );
+
+  /** The ⚡ mark of the Actions button: the count and the state that needs attention first. */
+  const actions = $derived(node && holdsActions(node) ? actionMark(node.actions) : null);
+  const canHoldActions = $derived(node ? holdsActions(node) : false);
+
+  function openActions(): void {
+    if (!node) return;
+    if (!openActionsWindow(node.id, viewId)) {
+      workspace.notify('error', 'The browser blocked the actions window. Allow popups for this page.');
+    }
+  }
+
+  /** The actions window posts `lpm:pushed` after a write. This window then reads the board again. */
+  function onmessage(event: MessageEvent): void {
+    if (event.data?.type === 'lpm:pushed' && event.origin === window.location.origin) void workspace.pull(true);
+  }
 
   /** True when the body holds a question set: the type sets `questions: true`. */
   const asQuestions = $derived(node?.kind === 'issue' && type?.questions === true);
@@ -306,7 +329,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} {onbeforeunload} {onkeydown} />
+<svelte:window bind:innerWidth={windowWidth} {onbeforeunload} {onkeydown} {onmessage} />
 
 {#if failed}
   <div class="failure">
@@ -330,6 +353,20 @@
         <span class="title" title={node.title}>{node.title}</span>
       </div>
       <div class="toolbar">
+        {#if canHoldActions}
+          <Button
+            size="sm"
+            disabled={isTempId(node.id)}
+            title={isTempId(node.id)
+              ? 'Save this issue before you add actions to it'
+              : (actions?.title ?? 'Add a command or a prompt that runs when a condition on the board holds')}
+            onclick={openActions}
+          >
+            <span class="act act-{actions?.tone ?? 'none'}" aria-hidden="true">⚡</span>
+            Actions
+            {#if actions}<span class="act-count">{actions.count}</span>{/if}
+          </Button>
+        {/if}
         <span
           class="save-status tone-{status.tone}"
           title={status.title}
@@ -637,6 +674,35 @@
     50% {
       opacity: 0.3;
     }
+  }
+
+  .act {
+    color: var(--ink-faint);
+  }
+
+  .act-due,
+  .act-running {
+    color: var(--accent);
+  }
+
+  .act-approval {
+    color: var(--warn);
+  }
+
+  .act-done {
+    color: var(--tone-done);
+  }
+
+  .act-failed {
+    color: var(--danger);
+  }
+
+  .act-count {
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--surface-3);
+    color: var(--ink-muted);
+    font-size: var(--text-xs);
   }
 
   .close {

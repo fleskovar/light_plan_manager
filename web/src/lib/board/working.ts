@@ -51,6 +51,7 @@ function blankNode(config: ConfigDto, id: string, nodeKind: NodeKind, typeName: 
       dependsOn: [],
       relatesTo: [],
       relatedFiles: [],
+      actions: [],
     };
   }
   return {
@@ -63,6 +64,9 @@ function blankNode(config: ConfigDto, id: string, nodeKind: NodeKind, typeName: 
     dependsOn: [],
     relatesTo: [],
     relatedFiles: [],
+    // A document that is not on disk yet has no `_actions.md`.
+    actions: [],
+    actionTriggers: [],
   };
 }
 
@@ -163,6 +167,11 @@ export function applyChange(
     const node = blankNode(config, change.id, change.nodeKind, change.patch.type ?? '');
     nodes[change.id] = node;
     patchNode(node, change);
+    // A copy shows the actions it will carry before the push writes them.
+    const from = change.patch.actionsFrom ? nodes[change.patch.actionsFrom.from] : undefined;
+    if ((node.kind === 'issue' || node.kind === 'template') && (from?.kind === 'issue' || from?.kind === 'template')) {
+      node.actions = from.actions.map((action) => ({ ...action }));
+    }
     resettle(nodes, node, config);
     index?.add(node);
     // A new issue inside a container that was finished reopens it, exactly as

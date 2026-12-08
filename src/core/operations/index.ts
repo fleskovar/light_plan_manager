@@ -3,7 +3,8 @@
  * (create), editing them (update), changing what they are (retype), relocating
  * them (move), picking work up (claim), recording dependencies and coverage
  * (link), saying that work has stopped and why (flag), writing down how the work
- * went (comment), deleting them (remove), carrying a status up to the containers
+ * went (comment), holding and firing the actions of an issue (actions,
+ * action-runner), deleting them (remove), carrying a status up to the containers
  * above it (rollup), and remembering who is at the keyboard (user) and which
  * profile they run under (profile). `planning` switches the board between
  * planning with its periods and working as one queue — a config edit, never a
@@ -36,6 +37,8 @@
  * `shared.ts` holds the guards these have in common and is intentionally
  * not re-exported.
  */
+export * from './action-runner.js';
+export * from './actions.js';
 export * from './board-index.js';
 export * from './board-template.js';
 export * from './central-store.js';
@@ -64,3 +67,4 @@ export * from './rollup.js';
 export * from './update.js';
 export * from './user.js';
 export * from './worktree.js';
+export * from './write-events.js';

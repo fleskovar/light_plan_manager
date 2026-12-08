@@ -239,6 +239,11 @@ finish_task { id: "LP-42", comment: "<the handover note>" }
 `finish_task` takes the comment in the same call, so the note and the status
 change land together.
 
+**Read the reply for actions.** A status change can fire the actions of other
+issues. When a reply says "This change fired auto actions" and carries a
+prompt, do what the prompt says and comment on the issue that holds the action.
+Load `lpm-actions` for the rules.
+
 **Do not close the parent yourself.** A container's status is derived: closing
 the last open issue in a feature closes the feature, and its epic with it, as far
 up as it goes. `finish_task` returns what it carried in `rolledUp`, and the CLI

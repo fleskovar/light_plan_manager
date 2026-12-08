@@ -123,6 +123,8 @@ export function issue(
     dependsOn: [],
     relatesTo: [],
     relatedFiles: [],
+    actions: [],
+    actionTriggers: [],
     ...extra,
   };
 }
@@ -192,6 +194,7 @@ export function template(
     dependsOn: [],
     relatesTo: [],
     relatedFiles: [],
+    actions: [],
     ...extra,
   };
 }

@@ -22,7 +22,10 @@ import { create, fail, update } from './breakdown.js';
  *     lands as three chained stories;
  *   - **the target is checked against the hierarchy** before anything is queued,
  *     because a feature template dropped at the top of a board would produce a
- *     document the engine refuses one change later.
+ *     document the engine refuses one change later;
+ *   - **the actions of each template come with it**, with the parameters
+ *     filled into their titles, commands and prompts, and with a trigger that
+ *     named a template of the subtree pointed at the issue it produced.
  *
  * A `folder` is not instantiable and neither is a template nested inside
  * another: the root is what somebody chose, and its children come with it.
@@ -156,6 +159,7 @@ export function planInstantiate(
   const changes: Change[] = [];
   const created: string[] = [];
   const idMap: Record<string, string> = {};
+  const withActions: { sourceId: string; patch: NodePatch }[] = [];
 
   const copy = (sourceId: string, into: string | null): void => {
     const node = view.nodes[sourceId];
@@ -183,11 +187,16 @@ export function planInstantiate(
       ...(options.assignee !== undefined ? { assignee: options.assignee } : {}),
     };
     changes.push(create(issueId, 'issue', patch));
+    if (node.actions?.length) withActions.push({ sourceId, patch });
 
     for (const child of childrenOf(view, sourceId)) copy(child.id, issueId);
   };
 
   copy(root.id, parentId);
+
+  for (const { sourceId, patch } of withActions) {
+    patch.actionsFrom = { from: sourceId, rename: { ...idMap }, params: values };
+  }
 
   // Edges that ran between the copied templates become edges between the issues
   // they produced. One that left the subtree is dropped, exactly as it is when a

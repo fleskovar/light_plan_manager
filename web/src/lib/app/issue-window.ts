@@ -16,6 +16,12 @@ const FEATURES = 'width=1200,height=860,resizable,scrollbars';
 
 export const issueWindowName = (id: string): string => `issue-${id}`;
 
+/**
+ * True for the name of a window that shows one document: an issue window, or
+ * the actions window of `actions-window.ts`.
+ */
+const isDocumentWindow = (name: string): boolean => name.startsWith('issue-') || name.startsWith('actions-');
+
 /** True when `target` shows the issue `id`. False when the browser does not let this window read it. */
 function showsIssue(target: Window, id: string): boolean {
   try {
@@ -59,15 +65,15 @@ export function issueWindowLinks(workspace: Workspace, viewId: () => string): No
 
 /**
  * The window that shows the canvas for this issue window. The function
- * follows `window.opener` past each issue window, so an issue window opened
- * from another issue window reports to the same canvas. Returns null for a
+ * follows `window.opener` past each issue window and each actions window, so
+ * a window opened from another issue window reports to the same canvas. Returns null for a
  * window that no other window opened.
  */
 export function canvasWindow(): Window | null {
   if (typeof window === 'undefined') return null;
   let current: Window | null = window.opener;
   try {
-    while (current?.opener && current.name.startsWith(issueWindowName(''))) {
+    while (current?.opener && isDocumentWindow(current.name)) {
       current = current.opener as Window;
     }
   } catch {

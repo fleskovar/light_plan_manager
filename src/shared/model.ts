@@ -11,6 +11,7 @@
  * browser, and both sides of the API depend on it.
  */
 
+import type { ActionBadgeDto, ActionTriggerRefDto } from './actions.js';
 import { DERIVED_FLAG } from './flag-rollup.js';
 import type { ParamDefs } from './template-params.js';
 
@@ -159,6 +160,14 @@ export interface IssueDto extends NodeDtoBase {
   relatesTo: string[];
   /** Files this issue is about, as written: paths, optionally with a line range. */
   relatedFiles: string[];
+  /**
+   * The actions this issue holds in its `_actions.md`, for the badge on its
+   * card. Written straight through rather than queued, so never patched.
+   * @see src/shared/actions.ts
+   */
+  actions: ActionBadgeDto[];
+  /** The actions of other issues whose trigger reads this issue. */
+  actionTriggers: ActionTriggerRefDto[];
 }
 
 /**
@@ -237,6 +246,11 @@ export interface TemplateDto extends NodeDtoBase {
   dependsOn: string[];
   relatesTo: string[];
   relatedFiles: string[];
+  /**
+   * The actions this template holds in its `_actions.md`. They never fire:
+   * `lpm template apply` copies them onto the issues it creates.
+   */
+  actions: ActionBadgeDto[];
 }
 
 export type NodeDto = IssueDto | PeriodDto | ResourceDto | SquadDto | TemplateDto;

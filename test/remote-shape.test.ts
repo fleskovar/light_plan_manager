@@ -90,6 +90,8 @@ function issue(
     dependsOn: [],
     relatesTo: [],
     relatedFiles: [],
+    actions: [],
+    actionTriggers: [],
   };
 }
 

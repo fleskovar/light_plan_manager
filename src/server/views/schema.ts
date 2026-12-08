@@ -105,7 +105,7 @@ const viewSchema = z.object({
       // `queue` was a tab before the queue became a panel of its own; a view
       // saved on it opens on the table, and the panel shows the queue.
       tab: z
-        .enum(['table', 'gantt', 'team', 'periods', 'queue', 'sync'])
+        .enum(['table', 'gantt', 'team', 'periods', 'queue', 'sync', 'actions'])
         .transform((tab) => (tab === 'queue' ? 'table' : tab))
         .default('table'),
       height: z.number().min(0).default(DEFAULT_DRAWER_HEIGHT),

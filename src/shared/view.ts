@@ -36,7 +36,7 @@ export interface LevelLayout {
  * The drawer's tabs. The queue used to be one of them and is now a panel of its
  * own (`QueuePanelState`); a view file saved on that tab is read as `table`.
  */
-export type DrawerTab = 'table' | 'gantt' | 'team' | 'periods' | 'sync';
+export type DrawerTab = 'table' | 'gantt' | 'team' | 'periods' | 'sync' | 'actions';
 
 export interface DrawerState {
   open: boolean;

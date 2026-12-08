@@ -15,6 +15,8 @@
   } from '$lib/workspace/mutations.js';
   import { useWorkspace } from '$lib/workspace/workspace.svelte.js';
   import { useRemoteState } from '$features/drawer/remote/remote.svelte.js';
+  import ActionsSection from '$features/actions/ActionsSection.svelte';
+  import { declaredAttributes, holdsActions } from '$features/actions/model.js';
   import Comments from './sections/Comments.svelte';
   import Conflicts from './sections/Conflicts.svelte';
   import Details from './sections/Details.svelte';
@@ -56,6 +58,9 @@
       ? neighbours(workspace.nodes, node.id)
       : { upstream: [], downstream: [], rolledUpUpstream: [], rolledUpDownstream: [] },
   );
+  /** Every attribute an issue type declares, for the attribute tests of an action. */
+  const attributes = $derived(declaredAttributes(workspace.config));
+
   function edit(patch: Record<string, unknown>): void {
     if (node) editNode(workspace, node.id, patch);
   }
@@ -176,6 +181,7 @@
             onflag={(reason, comment) => void workspace.setFlag(node.id, reason, comment)}
           />
 
+
           <!-- The two sides of a conflicted twin, resolved here and applied by
                the next Sync. The remote link is shown whenever the node is linked. -->
           {#if remote.enabled}
@@ -183,6 +189,19 @@
 
             <Conflicts id={node.id} />
           {/if}
+        {/if}
+
+        {#if holdsActions(node)}
+          <!-- Written straight to disk, like the flag: the runner records each run in the same file. -->
+          <ActionsSection
+            issue={node}
+            statuses={workspace.config.statuses}
+            {attributes}
+            onerror={(error) => workspace.report(error)}
+            onnotice={(message) => workspace.notify('info', message)}
+            onchanged={() => void workspace.pull(true)}
+            onopen={(id) => workspace.selection.focus(id)}
+          />
         {/if}
 
         {#if node.kind === 'issue' || node.kind === 'template'}

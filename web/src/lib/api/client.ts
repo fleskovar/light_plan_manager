@@ -1,5 +1,10 @@
 import type {
+  ActionInputDto,
+  ActionMode,
+  ActionRunDto,
   ApiErrorBody,
+  BoardActionsDto,
+  IssueActionsDto,
   BackupListDto,
   BoardStoreInfoDto,
   BoardSnapshot,
@@ -315,6 +320,51 @@ export const api = {
     comment: string,
   ): Promise<{ id: string; flag: string | null; comment: number }> =>
     request(`/api/documents/${encodeURIComponent(id)}/flag`, send('POST', { reason, comment })),
+
+  // Actions are written straight through as well: the runner records a run in
+  // the same file at any moment, and a definition replayed from a view at Push
+  // could write over that record.
+  boardActions: (): Promise<BoardActionsDto> => request('/api/actions'),
+
+  runDueActions: (mode?: ActionMode): Promise<{ runs: ActionRunDto[] }> =>
+    request('/api/actions/run', send('POST', { mode })),
+
+  issueActions: (id: string): Promise<IssueActionsDto> =>
+    request(`/api/documents/${encodeURIComponent(id)}/actions`),
+
+  addAction: (id: string, action: ActionInputDto): Promise<IssueActionsDto> =>
+    request(`/api/documents/${encodeURIComponent(id)}/actions`, send('POST', { action })),
+
+  updateAction: (id: string, action: ActionInputDto): Promise<IssueActionsDto> =>
+    request(
+      `/api/documents/${encodeURIComponent(id)}/actions/${encodeURIComponent(action.id)}`,
+      send('PUT', { action }),
+    ),
+
+  removeAction: (id: string, action: string): Promise<IssueActionsDto> =>
+    request(`/api/documents/${encodeURIComponent(id)}/actions/${encodeURIComponent(action)}`, send('DELETE')),
+
+  runAction: (
+    id: string,
+    action: string,
+    force = false,
+  ): Promise<{ runs: ActionRunDto[]; actions: IssueActionsDto }> =>
+    request(
+      `/api/documents/${encodeURIComponent(id)}/actions/${encodeURIComponent(action)}/run`,
+      send('POST', { force }),
+    ),
+
+  resetAction: (id: string, action: string): Promise<IssueActionsDto> =>
+    request(
+      `/api/documents/${encodeURIComponent(id)}/actions/${encodeURIComponent(action)}/reset`,
+      send('POST'),
+    ),
+
+  approveAction: (id: string, action: string): Promise<IssueActionsDto> =>
+    request(
+      `/api/documents/${encodeURIComponent(id)}/actions/${encodeURIComponent(action)}/approve`,
+      send('POST'),
+    ),
 
   // Remote sync — the same routes `lpm remote` drives, so the browser and the
   // CLI cannot disagree about what a sync will do or what it did.

@@ -43,6 +43,8 @@ function issue(id: string, over: Partial<IssueDto> & { attributes?: Record<strin
     dependsOn: [],
     relatesTo: [],
     relatedFiles: [],
+    actions: [],
+    actionTriggers: [],
   };
 }
 

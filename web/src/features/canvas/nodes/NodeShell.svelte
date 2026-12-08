@@ -13,6 +13,7 @@
     type ResizeHandlers,
   } from './NodeShell.svelte.js';
   import TitleField from './TitleField.svelte';
+  import { actionMark, triggerMarkTitle } from '$features/actions/model.js';
 
   /**
    * The chrome every canvas node shares: the two handles, the type icon, the
@@ -50,6 +51,12 @@
   }: Props = $props();
 
   const { minWidth, minHeight } = $derived(nodeMinSize(data));
+  const issue = $derived(data.node.kind === 'issue' ? data.node : null);
+  // A template shows the actions it hands to the issues it creates.
+  const mark = $derived(
+    data.node.kind === 'issue' || data.node.kind === 'template' ? actionMark(data.node.actions ?? []) : null,
+  );
+  const triggers = $derived(issue?.actionTriggers ?? []);
 </script>
 
 <div
@@ -121,6 +128,18 @@
           title="{data.flaggedInside} flagged issue{data.flaggedInside === 1 ? '' : 's'} inside"
         >
           ⚑{data.flaggedInside}
+        </span>
+      {/if}
+      {#if mark}
+        <!-- The issue holds actions. The tone is the state that needs attention first. -->
+        <span class="action-mark act-{mark.tone}" title={mark.title} aria-label={mark.title}>
+          ⚡{mark.count > 1 ? mark.count : ''}
+        </span>
+      {/if}
+      {#if triggers.length}
+        <!-- A change to this issue can fire an action of another issue. -->
+        <span class="action-trigger" title={triggerMarkTitle(triggers)} aria-label={triggerMarkTitle(triggers)}>
+          ↯{triggers.length > 1 ? triggers.length : ''}
         </span>
       {/if}
       {#if data.schedule}
@@ -408,6 +427,40 @@
     font-weight: 700;
     letter-spacing: 0.01em;
     white-space: nowrap;
+  }
+
+  /* Actions: a separate axis from status and flag, so an outline chip rather than a fill. */
+  .action-mark,
+  .action-trigger {
+    flex: none;
+    padding: 0 0.3rem;
+    border: 1px solid var(--act, var(--ink-faint));
+    border-radius: 999px;
+    color: var(--act, var(--ink-muted));
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .action-trigger {
+    border-style: dashed;
+    color: var(--ink-muted);
+  }
+
+  .act-due,
+  .act-running {
+    --act: var(--accent);
+  }
+
+  .act-approval {
+    --act: var(--warn);
+  }
+
+  .act-done {
+    --act: var(--tone-done);
+  }
+
+  .act-failed {
+    --act: var(--danger);
   }
 
   .flag.inside {

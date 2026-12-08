@@ -44,6 +44,7 @@ const template = (id: string, type: string, depth: number): TemplateDto => ({
   dependsOn: [],
   relatesTo: [],
   relatedFiles: [],
+  actions: [],
 });
 
 /** P-1 program > E-1 epic > F-1 feature > S-1 and S-2 user stories, one sprint, one registry epic. */

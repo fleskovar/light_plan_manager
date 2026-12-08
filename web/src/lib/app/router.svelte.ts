@@ -3,7 +3,8 @@
  *
  * The "router" is a reactive read of the URL hash. `#/view/roadmap` names the
  * view that the window shows, which is the active tab. `#/issue/LP-3?view=roadmap`
- * is the popup for one issue. `#/library` is the Library page, and
+ * is the popup for one issue, and `#/actions/LP-3?view=roadmap` is the actions
+ * window of that issue. `#/library` is the Library page, and
  * `#/library?doc=prd/payments&view=roadmap` opens it on one document, with the
  * view whose issue windows its links open. Any other hash is `home`: the app
  * then opens the view that this browser used last. Using the hash means reloading the page
@@ -13,6 +14,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'view'; id: string }
   | { name: 'issue'; nodeId: string; viewId: string }
+  | { name: 'actions'; nodeId: string; viewId: string }
   | { name: 'library'; docId: string | null; viewId: string | null };
 
 export function parseRoute(hash: string): Route {
@@ -24,6 +26,14 @@ export function parseRoute(hash: string): Route {
   const issueMatch = /^#\/issue\/([^?]+)\?view=(.+)$/.exec(hash);
   if (issueMatch) {
     return { name: 'issue', nodeId: decodeURIComponent(issueMatch[1]!), viewId: decodeURIComponent(issueMatch[2]!) };
+  }
+  const actionsMatch = /^#\/actions\/([^?]+)\?view=(.+)$/.exec(hash);
+  if (actionsMatch) {
+    return {
+      name: 'actions',
+      nodeId: decodeURIComponent(actionsMatch[1]!),
+      viewId: decodeURIComponent(actionsMatch[2]!),
+    };
   }
   const viewMatch = /^#\/view\/(.+)$/.exec(hash);
   return viewMatch ? { name: 'view', id: decodeURIComponent(viewMatch[1]!) } : { name: 'home' };
@@ -55,6 +65,10 @@ export function libraryHash(docId: string | null, viewId: string | null): string
 /** The hash of the issue window for the issue `nodeId`, which loads the view `viewId`. */
 export const issueHash = (nodeId: string, viewId: string): string =>
   `#/issue/${encodeURIComponent(nodeId)}?view=${encodeURIComponent(viewId)}`;
+
+/** The hash of the actions window for the issue `nodeId`, which loads the view `viewId`. */
+export const actionsHash = (nodeId: string, viewId: string): string =>
+  `#/actions/${encodeURIComponent(nodeId)}?view=${encodeURIComponent(viewId)}`;
 
 /**
  * Show a view in this window. With `replace`, the new address takes the place

@@ -12,6 +12,7 @@ import {
   checkPeriods,
   checkQueueExcluded,
   checkQuestions,
+  checkActions,
   checkRemoteScopes,
   checkResources,
   checkFlagRollup,
@@ -33,6 +34,7 @@ export function checkBoard(board: LoadedBoard): Problem[] {
   checkTemplates(board, problems);
   checkLibrary(board, problems);
   checkQuestions(board, problems);
+  checkActions(board, problems);
   checkRollup(board, problems);
   checkFlagRollup(board, problems);
   checkDependencies(board, problems);

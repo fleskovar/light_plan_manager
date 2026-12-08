@@ -89,6 +89,12 @@ Three things it refuses, all of them on purpose:
 `--under` / `parent` is almost always needed. Without it the template lands at
 the top level, which only works for a template of a top-level type.
 
+A template can hold actions: commands or prompts that fire once when a
+condition on the board holds. A template never fires its actions.
+`instantiate_template` copies them onto each issue it creates, with the
+parameters filled in. A copied command waits for a person to approve it when a
+parameter changed its text. Load `lpm-actions` for the details.
+
 ## Writing a template
 
 Only do this when asked, or when you have just created the same shape for the

@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { BoardPaths } from '../core/index.js';
 import { BoardContext } from './context.js';
+import { registerActionTools } from './tools/actions.js';
 import { registerLibraryTools } from './tools/library.js';
 import { registerPlanTools } from './tools/plan.js';
 import { registerReadTools } from './tools/read.js';
@@ -26,6 +27,8 @@ import { registerWorkTools } from './tools/work.js';
  *   library/    the markdown documents beside the board: prompts, summaries,
  *               requirements
  *   work/       picking work up, recording how it went
+ *   actions/    the commands and prompts an issue fires once, when a condition
+ *               on the board holds
  *   remote/     the tracker the board mirrors: status and preview always,
  *               the gated sync under `--allow-remote`
  *
@@ -100,6 +103,10 @@ export function createMcpServer(paths: BoardPaths, options: McpOptions = {}): Mc
         'question, a requirement you can read two ways — call flag_issue with a comment that ' +
         'says what stopped and what would unblock it, instead of guessing or moving on. ' +
         'flagged_issues lists what has stopped; only the plan owner clears a flag.\n\n' +
+        'An issue can hold actions: a command or a prompt that fires once when a condition on ' +
+        'the board holds, such as "every upstream issue is done". list_actions shows them and ' +
+        'run_actions fires the due ones. When a reply says that a change fired an action with ' +
+        'a prompt, do what the prompt asks.\n\n' +
         'If this board mirrors a remote tracker, remote_status reports the drift between the ' +
         'two and remote_preview shows what a sync would do without doing it — both are safe. ' +
         'remote_sync is the only tool that writes to a system outside this checkout; it is ' +
@@ -117,6 +124,8 @@ export function createMcpServer(paths: BoardPaths, options: McpOptions = {}): Mc
   registerTemplateTools(server, context);
   // The library tools register the write tools only on a server that is not read-only.
   registerLibraryTools(server, context);
+  // The action tools register the write tools only on a server that is not read-only.
+  registerActionTools(server, context);
   if (!context.readOnly) registerPlanTools(server, context);
   // The remote tools register themselves with the one gate: `remote_status` and
   // `remote_preview` always, `remote_sync` only under `--allow-remote` (and

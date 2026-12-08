@@ -1,4 +1,6 @@
 import path from 'node:path';
+import type { ActionMarks } from './action-dto.js';
+import { actionMarks } from './action-dto.js';
 import type {
   AttributeDef,
   BoardConfig,
@@ -13,6 +15,8 @@ import type {
   TypeDef,
 } from '../core/index.js';
 import {
+  boardActions,
+  templateActions,
   depthOfType,
   hasPeriods,
   planningOf,
@@ -140,7 +144,7 @@ function toBase(node: Issue | Period | Resource | Squad | Template): NodeDtoBase
   };
 }
 
-export function toIssue(issue: Issue): IssueDto {
+export function toIssue(issue: Issue, marks?: ActionMarks): IssueDto {
   return {
     ...toBase(issue),
     kind: 'issue',
@@ -151,6 +155,8 @@ export function toIssue(issue: Issue): IssueDto {
     dependsOn: issue.depends_on,
     relatesTo: issue.relates_to,
     relatedFiles: issue.related_files,
+    actions: marks?.held.get(issue.id) ?? [],
+    actionTriggers: marks?.triggers.get(issue.id) ?? [],
   };
 }
 
@@ -183,7 +189,7 @@ export function toSquad(squad: Squad): SquadDto {
   };
 }
 
-export function toTemplate(board: LoadedBoard, template: Template): TemplateDto {
+export function toTemplate(board: LoadedBoard, template: Template, marks?: ActionMarks): TemplateDto {
   return {
     ...toBase(template),
     kind: 'template',
@@ -195,17 +201,20 @@ export function toTemplate(board: LoadedBoard, template: Template): TemplateDto 
     dependsOn: template.depends_on,
     relatesTo: template.relates_to,
     relatedFiles: template.related_files,
+    actions: marks?.held.get(template.id) ?? [],
   };
 }
 
 export function toSnapshot(board: LoadedBoard): BoardSnapshot {
+  // One read of each `_actions.md`, shared by every card.
+  const marks = actionMarks([...boardActions(board), ...templateActions(board)]);
   return {
     config: toConfig(board),
-    issues: board.issues.map(toIssue),
+    issues: board.issues.map((issue) => toIssue(issue, marks)),
     periods: board.periods.map(toPeriod),
     resources: board.resources.map((resource) => toResource(board, resource)),
     squads: board.squads.map(toSquad),
-    templates: board.templates.map((template) => toTemplate(board, template)),
+    templates: board.templates.map((template) => toTemplate(board, template, marks)),
     problems: board.problems.map((problem) => ({
       level: problem.level,
       path: problem.path,

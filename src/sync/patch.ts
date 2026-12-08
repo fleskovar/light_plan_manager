@@ -1,6 +1,7 @@
 import type { AnyNode, Issue, LinkInput, Template } from '../core/index.js';
 import {
   BoardError,
+  copyActions,
   createIssue,
   createPeriod,
   createResource,
@@ -76,7 +77,10 @@ export function createNode(
   // created later in the push is a document `move` cannot be told about yet.
   const laterPeriod = unresolved(session, patch.period);
   const laterAssignee = unresolved(session, patch.assignee);
+  // Copied actions always wait for the end of the push: a trigger can name an
+  // issue that the same copy creates later, and the rename needs its real id.
   const deferred: NodePatch = {
+    ...(patch.actionsFrom ? { actionsFrom: patch.actionsFrom } : {}),
     ...(dependsOn.later ? { dependsOn: dependsOn.later } : {}),
     ...(relatesTo.later ? { relatesTo: relatesTo.later } : {}),
     ...(covers.later ? { covers: covers.later } : {}),
@@ -260,4 +264,9 @@ export function applyPatch(
   reschedule(session, nodeKind, id, patch);
   edit(session, nodeKind, id, patch);
   if (nodeKind === 'issue' || nodeKind === 'template') relink(session, nodeKind, id, patch);
+  if (patch.actionsFrom && (nodeKind === 'issue' || nodeKind === 'template')) {
+    const { from, rename, params } = patch.actionsFrom;
+    copyActions(session.board, from, session.require(nodeKind, id).id, { rename, params });
+    session.reload();
+  }
 }

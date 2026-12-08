@@ -18,10 +18,14 @@
  * is already under way, whose queue a piece of work is in, what a registry
  * template asks for, which text names a document of the board library, or how
  * the questions and the answers of a consultation are laid out in its body.
+ * `actions` defines what an entry of `_actions.md` may hold and how a trigger is
+ * described, `action-conditions` the attribute and date tests of a trigger, so the CLI, the MCP tools and the panel use the same words.
  * `activity` holds the marker of the activity section that `questions` stops at.
  *
  * Both sides depend on this folder and on nothing of each other's.
  */
+export * from './action-conditions.js';
+export * from './actions.js';
 export * from './activity.js';
 export * from './adf.js';
 export * from './blocking.js';

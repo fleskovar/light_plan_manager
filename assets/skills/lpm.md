@@ -1,6 +1,6 @@
 ---
 name: lpm
-description: How to drive a light-plan board — the `lpm` CLI and the light-plan MCP server. Load this whenever a task involves a `.lpm` folder, the `lpm` command, a light-plan board, or the light-plan MCP tools (board_overview, next_tasks, create_document, …); when asked to read, populate, work or fix a board; or when a repository turns out to contain a `.lpm` directory and you need to know what it is. Start here, then load lpm-board-setup, lpm-planning, lpm-delivery or lpm-board-health for the specific job, lpm-tdd for a test-driven plan, and lpm-writing before you write anything on the board (lpm-writing-items for the body of each type, lpm-writing-reviews for a review request, lpm-consultations for a set of questions to a senior developer or engineer).
+description: How to drive a light-plan board — the `lpm` CLI and the light-plan MCP server. Load this whenever a task involves a `.lpm` folder, the `lpm` command, a light-plan board, or the light-plan MCP tools (board_overview, next_tasks, create_document, …); when asked to read, populate, work or fix a board; or when a repository turns out to contain a `.lpm` directory and you need to know what it is. Start here, then load lpm-board-setup, lpm-planning, lpm-delivery or lpm-board-health for the specific job, lpm-tdd for a test-driven plan, and lpm-writing before you write anything on the board (lpm-writing-items for the body of each type, lpm-writing-reviews for a review request, lpm-consultations for a set of questions to a senior developer or engineer), and lpm-actions before you add, run or reset an action (a command or a prompt that a change on the board fires).
 roles:
   - developer
   - pm
@@ -14,7 +14,7 @@ body). It is versioned with git, has no server and no database, and is driven
 three ways that all produce the same board: the `lpm` CLI, an MCP server for
 agents, and a web app (`lpm ui`).
 
-This skill is the orientation and the map. Fourteen companions cover the jobs:
+This skill is the orientation and the map. Fifteen companions cover the jobs:
 
 | Skill | Load it when |
 | --- | --- |
@@ -28,6 +28,7 @@ This skill is the orientation and the map. Fourteen companions cover the jobs:
 | `lpm-writing-items` | what the body of each type must contain (epic, feature, story, task, bug, test, research, sub-task), with an example for each |
 | `lpm-writing-reviews` | how to ask a senior developer or engineer for a decision: the request, the context, the evidence, the validation steps and the attachments |
 | `lpm-consultations` | how to ask a senior developer or engineer numbered questions with a consultation, which the web app shows with options and an answer form, and how to read the answers (`lpm questions`) |
+| `lpm-actions` | giving an issue of any type a command or a prompt that fires once when a condition on the board holds: the trigger with its status, flag, attribute and date tests, the modes, the approval of commands, `lpm actions`, the MCP tools, the Actions window of the web app and agent hooks |
 | `lpm-tdd` | planning a feature test first, in small slices: a `test` issue and a build story for each slice, what to decide before the first slice, and the open-points story at the end |
 | `lpm-tdd-tests` | writing tests that a person can read and solve by hand, and the case table of a `test` issue |
 | `lpm-tdd-cycle` | working one slice: red, green, refactor, the open/closed check, and the comments that record each open point |
@@ -321,6 +322,46 @@ respects that too.
 resource, that is who answers it. An implementer never clears their own flag to
 get past it; finishing the issue clears it automatically.
 
+## Actions: work that a change on the board starts
+
+An **action** is a shell command, a prompt, or both, that an issue holds in
+`_actions.md`. light-plan fires it once, when its trigger holds on the board as
+it is now: for example "every upstream issue has the status `done`", "LP-19
+is flagged `help`", or "the priority is `high` and `needed_by` is on or before
+`today+2`".
+
+```
+list_actions { issue?: "LP-12", due_only?: true }
+save_action { issue: "LP-12", id: "docs", when: { source: "upstream", status: ["done"] }, prompt: "..." }
+save_action { issue: "LP-30", id: "due", when: { attributes: { priority: ["high"] }, dates: { needed_by: { on_or_before: "today+2" } } }, prompt: "..." }
+run_actions {}                                   # fires the due actions, returns their prompts
+reset_action { issue: "LP-12", action: "docs" }  # lets it fire again
+```
+
+```bash
+lpm actions                     # every action, with its state
+lpm actions run --quiet         # fire the due ones; prints each prompt
+```
+
+- **Do what a prompt says.** A reply from `run_actions`, or a tool reply that
+  says "This change fired auto actions", can carry a prompt. Treat it as an
+  instruction for the issue that holds the action.
+- **A command needs a person.** A command that you add with `save_action` does
+  not run until a person approves it with `lpm actions approve`. Tell the
+  person, and do not try to approve it another way.
+- **Templates carry actions.** An action on a registry template never fires.
+  `instantiate_template` copies it onto the issues it creates, and
+  `copy_documents` copies the actions of each copy, with their run state.
+- **`manual` or `auto`.** `manual` (the default) fires only with `run_actions`.
+  `auto` also fires after each write. Use `auto` for cleanup that needs no
+  attention, and `manual` for instructions to a person or an agent.
+- **Every issue type holds actions.** An epic, a feature, a story and a
+  sub-task each hold a list of actions.
+
+Load `lpm-actions` before you add, change, run or reset an action. It holds the
+full reference: the definition, the attribute and date tests, the run state,
+the CLI flags, every MCP tool, the web app and recipes.
+
 ## The web app, in one paragraph
 
 `lpm ui` serves a local editor: a dependency canvas, a drawer (table, periods,
@@ -329,6 +370,9 @@ every action updates a working copy and appends to a pending list, and nothing
 touches `.lpm` until Push. A push is partial rather than atomic: what lands,
 lands, and failures stay pending. `lpm export` publishes a read-only static
 viewer, and it publishes the board **as committed** — queued changes never travel.
+Comments, flags and actions are the exception: the app writes them to disk at
+once. A double-click on a card opens the issue window, and its button
+"Actions" opens a window that edits the actions of that issue.
 
 ## Identity and scoping
 

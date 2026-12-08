@@ -1,7 +1,8 @@
 /**
  * The filesystem and git adapters — everything that knows how a board is laid
  * out on disk: where things live (paths), how a document is encoded
- * (frontmatter, document), the work log beside it (comments), the activity
+ * (frontmatter, document), the work log beside it (comments), the actions
+ * beside it and their run log (actions), the activity
  * section inside a document's body (activity), the id counters (state),
  * per-checkout settings (local), saved views (views), the markdown documents
  * of the board library (library), the context templates a brief is rendered
@@ -15,6 +16,7 @@
  * Every write in this folder goes through the first; every operation that
  * changes a board goes through the second.
  */
+export * from './actions.js';
 export * from './activity.js';
 export * from './atomic.js';
 export * from './central.js';

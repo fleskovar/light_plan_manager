@@ -102,7 +102,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *
  * Add to this whenever a list field is added to `IssueDto`.
  */
-const ISSUE_LISTS = ['dependsOn', 'relatesTo', 'relatedFiles'] as const;
+const ISSUE_LISTS = ['dependsOn', 'relatesTo', 'relatedFiles', 'actions', 'actionTriggers'] as const;
+
+/** A template exported before templates held actions has no `actions` list. */
+function healTemplates(templates: unknown[]): unknown[] {
+  return templates.map((template) =>
+    isRecord(template) && !Array.isArray(template.actions) ? { ...template, actions: [] } : template,
+  );
+}
 
 function healIssues(issues: unknown[]): unknown[] {
   return issues.map((issue) => {
@@ -152,7 +159,7 @@ export function parseStaticBoard(value: unknown): StaticBoard {
       squads: Array.isArray(board.squads) ? board.squads : [],
       // A board exported before the registry existed simply has none; a viewer
       // that read `undefined` here would blank the page on the first `.length`.
-      templates: Array.isArray(board.templates) ? board.templates : [],
+      templates: Array.isArray(board.templates) ? healTemplates(board.templates) : [],
     } as unknown as BoardSnapshot,
     views: Array.isArray(value.views) ? (value.views as StaticView[]) : [],
   };

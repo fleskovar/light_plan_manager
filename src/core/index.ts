@@ -2,7 +2,9 @@
  * light-plan core.
  *
  * The CLI is a thin shell over this module; a future GUI can import the same
- * engine. Everything here is synchronous filesystem work over a `.lpm` folder.
+ * engine. Most of it is synchronous filesystem work over a `.lpm` folder. The
+ * exceptions return a promise: the background jobs of the server (a move, a
+ * backup, a restore) and the action runner, which waits for a command.
  *
  * Layers, each depending only on the ones above it:
  *

@@ -8,6 +8,7 @@ import { sendError, sendJson } from './http/respond.js';
 import { Router } from './http/router.js';
 import { staticServer } from './http/static.js';
 import type { DesktopLauncher } from './desktop.js';
+import { actionRoutes } from './routes/actions.js';
 import { boardRoutes } from './routes/board.js';
 import { commentRoutes } from './routes/comments.js';
 import { configRoutes } from './routes/config.js';
@@ -100,6 +101,7 @@ export function buildRouter(paths: BoardPaths, options: RouterOptions = {}): Rou
   boardRoutes(router, paths);
   commentRoutes(router, paths);
   flagRoutes(router, paths);
+  actionRoutes(router, paths);
   meRoutes(router, paths);
   planningRoutes(router, paths);
   configRoutes(router, paths, options.desktopLauncher);

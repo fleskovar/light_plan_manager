@@ -27,6 +27,7 @@ import { renderBoardIndex } from './board-index.js';
 import { centralBoardsDir, createCentralBoardDir } from './central-store.js';
 import type { BoardStore } from './init.js';
 import { ensureGitignoreEntry } from './init.js';
+import { noteBoardWritten } from './write-events.js';
 
 /**
  * Sharing a board through git, as operations: the entry points every front end
@@ -64,10 +65,23 @@ export function withBoardWrite<T>(
   config: BoardConfig | null = configOf(paths),
 ): T {
   const sync = config ? gitSyncOf(config) : null;
-  return withBoardLock(paths, what, () =>
-    sharedWrite(paths, sync, what, run, { renderIndex: freshIndex(paths) }),
-  );
+  writeDepth += 1;
+  let result: T;
+  try {
+    result = withBoardLock(paths, what, () =>
+      sharedWrite(paths, sync, what, run, { renderIndex: freshIndex(paths) }),
+    );
+  } finally {
+    writeDepth -= 1;
+  }
+  // Only the outermost write gives notice, after the lock is released, so that
+  // a listener that writes (the action runner) can take the lock itself.
+  if (writeDepth === 0) noteBoardWritten(paths);
+  return result;
 }
+
+/** How many calls of `withBoardWrite` are in progress in this process. */
+let writeDepth = 0;
 
 export interface PullBoardOptions {
   /** Skip the fetch when this process fetched within this many milliseconds. */

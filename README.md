@@ -1359,6 +1359,72 @@ light-plan has no permissions anywhere — [a profile routes work, it is not acc
 control](#profiles-giving-one-developer-one-part-of-the-board) — and inventing
 them here would make that untrue. What the tooling does is record who did it.
 
+## Actions: work that a change on the board starts
+
+An action is a shell command, a prompt, or both, that an issue holds. light-plan
+fires the action once, when a condition on the board holds:
+
+```bash
+# Commit when the story before this one is done, with no one asking.
+lpm actions add LP-12 commit --source upstream --status done --mode auto \
+    --run "git commit -am \"LP-12 can start: LP-11 is done\""
+
+# Tell whoever runs the actions to help when LP-19 asks for help.
+lpm actions add LP-20 support --source LP-19 --flag help \
+    --prompt "LP-19 asks for support. Read its comments and offer help."
+
+# Warn when an urgent story is two days from its date.
+lpm actions add LP-30 due-soon --attr "priority=high,critical" \
+    --date "needed_by<=today+2" --prompt "LP-30 is due in two days."
+
+lpm actions            # every action, with its state
+lpm actions run        # fire the due actions; prints each prompt
+lpm actions reset LP-12 commit
+```
+
+The issue keeps its actions in `_actions.md` beside its `_issue.md`. Each
+action records its run in the key `fired`, and the body of the file holds the
+run log. An action does not fire a second time until somebody resets it.
+
+A trigger reads the board as it is now. `--source` names the issues it reads:
+`self` (the default), `upstream`, `downstream`, `parent`, `children`, or issue
+ids. `--status`, `--flag`, `--attr` and `--date` name the condition: a status,
+a flag, a test of an attribute (`story_points>=5`, `priority=high,critical`),
+and a test of a date (`needed_by<=today+2`, `period.ends<today`). `--match any`
+lets one source issue meet it, where the default `all` needs every one. A date
+test is read when the actions run, so run `lpm actions run` from a hook or a
+scheduler to fire one on its day.
+
+The key `mode` decides when an action fires. `manual` (the default) fires only
+with `lpm actions run`, the MCP tool `run_actions` or the Run buttons of the
+web app. `auto` also fires after each change that the CLI, the MCP server or
+`lpm ui` makes. A manual action suits a prompt for a person or an agent. An
+agent hook can call `lpm actions run --quiet` after each turn.
+
+A command runs only after a person on this checkout approved it, so a command
+that arrives through `lpm git pull` or from an agent does not run by itself.
+`lpm actions add` and the web app approve the command that you type.
+`lpm actions approve` approves the others. The digests of the approved
+commands are stored in the key `approved_commands` of `.lpm/local.json`, which
+git ignores.
+
+On the canvas, ⚡ marks an issue that holds actions, in the colour of the state
+that needs attention first. ↯ marks an issue whose change can fire an action
+of another issue. Every issue type holds actions. The button "Actions" in the
+issue window (double-click a card) opens the actions window. That window lists
+the actions of the issue and edits the trigger and the action of each one. The
+side panel adds, edits, runs, resets and approves actions too, and the drawer
+tab "Actions" lists every action on the board.
+
+A registry template holds actions too, and never fires them.
+`lpm template apply` copies them onto the issues it creates, with the
+parameters filled in. `lpm copy` copies the actions of each copied document,
+with their run state. In both, a trigger that named a copied document names
+its copy.
+
+[docs/actions.md](docs/actions.md) is the full reference: the file, every key,
+the trigger, the modes, the approvals, the run log and the MCP tools.
+
 ## Consultations: questions for a reviewer
 
 A consultation is an issue that asks a senior developer or engineer numbered

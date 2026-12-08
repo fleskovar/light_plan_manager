@@ -2,6 +2,7 @@
   import type { DrawerTab } from '$shared';
   import Tabs from '$lib/ui/Tabs.svelte';
   import { useWorkspace } from '$lib/workspace/workspace.svelte.js';
+  import ActionsView from '$features/actions/ActionsView.svelte';
   import GanttView from './gantt/GanttView.svelte';
   import PeriodsView from './periods/PeriodsView.svelte';
   import RemoteView from './remote/RemoteView.svelte';
@@ -9,7 +10,7 @@
   import TeamView from './team/TeamView.svelte';
 
   /**
-   * The bottom drawer: four ways of reading the same board, sharing one
+   * The bottom drawer: several ways of reading the same board, sharing one
    * selection with the canvas. Its height is owned by the workspace above it, so
    * dragging the splitter is persisted in the view like everything else.
    *
@@ -44,6 +45,7 @@
               ]
             : []),
           { id: 'team' as const, label: 'Team', disabled: !workspace.config.hasResources },
+          { id: 'actions' as const, label: 'Actions' },
           { id: 'sync' as const, label: 'Sync' },
         ],
   );
@@ -89,6 +91,8 @@
       <GanttView />
     {:else if tab === 'sync'}
       <RemoteView />
+    {:else if tab === 'actions'}
+      <ActionsView />
     {:else}
       <TeamView />
     {/if}

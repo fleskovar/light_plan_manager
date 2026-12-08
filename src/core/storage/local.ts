@@ -21,9 +21,17 @@ export interface LocalSettings {
    * through `profileRef`, which is what resolves it.
    */
   profile: string | null;
+  /**
+   * The SHA-256 digests of the action commands that a person on this checkout
+   * approved, in hex. The action runner runs a command only when its digest is
+   * in this list. The list is per checkout because a command that arrived
+   * through `lpm git pull` must not run before somebody here has read it.
+   * `operations/actions.ts` writes it. @see docs/actions.md
+   */
+  approved_commands: string[];
 }
 
-const EMPTY: LocalSettings = { user: null, profile: null };
+const EMPTY: LocalSettings = { user: null, profile: null, approved_commands: [] };
 
 /** Overrides the stored user; handy for CI and shared machines. */
 export const USER_ENV_VAR = 'LPM_USER';
@@ -37,14 +45,20 @@ function text(value: unknown): string | null {
 export function readLocal(paths: BoardPaths): LocalSettings {
   try {
     const parsed = JSON.parse(readFileSync(paths.localPath, 'utf8')) as Partial<LocalSettings>;
-    return { user: text(parsed.user), profile: text(parsed.profile) };
+    const approved = Array.isArray(parsed.approved_commands)
+      ? parsed.approved_commands.filter((digest): digest is string => typeof digest === 'string')
+      : [];
+    return { user: text(parsed.user), profile: text(parsed.profile), approved_commands: approved };
   } catch {
-    return { ...EMPTY };
+    return { ...EMPTY, approved_commands: [] };
   }
 }
 
 export function writeLocal(paths: BoardPaths, settings: LocalSettings): void {
-  writeFileAtomic(paths.localPath, `${JSON.stringify(settings, null, 2)}\n`);
+  // An empty list is left out, so a checkout that never approved a command keeps the file it had.
+  const { approved_commands: approved, ...rest } = settings;
+  const stored = approved.length ? { ...rest, approved_commands: approved } : rest;
+  writeFileAtomic(paths.localPath, `${JSON.stringify(stored, null, 2)}\n`);
   ensureLocalIgnored(paths);
 }
 

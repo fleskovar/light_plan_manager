@@ -136,6 +136,10 @@ export function planBreakdown(
  * the copies; those that left the selection are dropped, because a duplicated
  * structure should stand on its own rather than re-block whatever the original
  * blocked.
+ *
+ * Actions come with each copy, run state included. A trigger that named a
+ * copied issue names its copy. One that named an issue outside the selection
+ * keeps naming it, because watching that issue still means something.
  */
 export function planDuplicate(view: BoardView, nextId: IdFactory, ids: string[]): Plan {
   const missing = ids.filter((id) => !view.nodes[id]);
@@ -148,6 +152,8 @@ export function planDuplicate(view: BoardView, nextId: IdFactory, ids: string[])
 
   const changes: Change[] = [];
   const idMap: Record<string, string> = {};
+  /** The creates of the copies whose source holds actions. */
+  const withActions: { sourceId: string; change: Change }[] = [];
 
   const copy = (sourceId: string, parentId: string | null): void => {
     const node = view.nodes[sourceId];
@@ -155,8 +161,7 @@ export function planDuplicate(view: BoardView, nextId: IdFactory, ids: string[])
     const cloneId = nextId();
     idMap[sourceId] = cloneId;
 
-    changes.push(
-      create(cloneId, node.kind, {
+    const change = create(cloneId, node.kind, {
         type: node.type,
         title: `${node.title} (copy)`,
         parentId,
@@ -165,12 +170,20 @@ export function planDuplicate(view: BoardView, nextId: IdFactory, ids: string[])
         ...(node.kind === 'issue' ? { status: node.status } : {}),
         ...(node.kind === 'period' ? { starts: node.starts, ends: node.ends } : {}),
         ...(node.kind === 'resource' ? { capacity: node.capacity } : {}),
-      }),
-    );
+      });
+    changes.push(change);
+    if ((node.kind === 'issue' || node.kind === 'template') && node.actions?.length) {
+      withActions.push({ sourceId, change });
+    }
     for (const child of childrenOf(view, sourceId)) copy(child.id, cloneId);
   };
 
   for (const id of roots) copy(id, view.nodes[id]?.parentId ?? null);
+
+  // Set once every copy has its id, so a trigger can name a copy made after it.
+  for (const { sourceId, change } of withActions) {
+    if (change.kind === 'create') change.patch.actionsFrom = { from: sourceId, rename: { ...idMap } };
+  }
 
   for (const [sourceId, cloneId] of Object.entries(idMap)) {
     const source = view.nodes[sourceId];

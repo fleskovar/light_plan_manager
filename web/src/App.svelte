@@ -6,6 +6,7 @@
   import Button from '$lib/ui/Button.svelte';
   import { WorkspacePool, providePool } from '$lib/workspace/pool.svelte.js';
   import { Workspace as WorkspaceStore } from '$lib/workspace/workspace.svelte.js';
+  import ActionsWindow from './routes/ActionsWindow.svelte';
   import IssueView from './routes/IssueView.svelte';
   import LibraryPage from '$features/library/LibraryPage.svelte';
   import Workspace from './routes/Workspace.svelte';
@@ -16,7 +17,8 @@
    * window to the view that this browser showed last.
    *
    * The popup for one issue (`#/issue/...`) is the exception. It has no tabs
-   * and loads its own workspace. The Library page (`#/library`) is the other
+   * and loads its own workspace. The actions window of one issue
+   * (`#/actions/...`) works the same way. The Library page (`#/library`) is the other
    * one: it has no tabs and no workspace, and reads the library routes only.
    */
   const router = createRouter();
@@ -33,7 +35,7 @@
   const tabs = provideTabs(browserTabs((id, deleted) => pool.release(id, deleted)));
 
   const initial = router.route;
-  if (initial.name !== 'issue' && initial.name !== 'library') {
+  if (initial.name !== 'issue' && initial.name !== 'actions' && initial.name !== 'library') {
     void tabs.start(initial.name === 'view' ? initial.id : null);
   }
 
@@ -77,6 +79,10 @@
 {:else if router.route.name === 'issue'}
   {#key router.route.nodeId}
     <IssueView nodeId={router.route.nodeId} viewId={router.route.viewId} />
+  {/key}
+{:else if router.route.name === 'actions'}
+  {#key router.route.nodeId}
+    <ActionsWindow nodeId={router.route.nodeId} viewId={router.route.viewId} />
   {/key}
 {:else if tabs.failure}
   <div class="center">

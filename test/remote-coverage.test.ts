@@ -36,6 +36,8 @@ function issue(id: string, over: Partial<IssueDto> = {}): IssueDto {
     dependsOn: over.dependsOn ?? [],
     relatesTo: [],
     relatedFiles: [],
+    actions: [],
+    actionTriggers: [],
   };
 }
 

@@ -29,6 +29,7 @@ import { clampLevel, isFolded, switchLevel } from '$lib/board/levels.js';
 import { CanvasMode } from './canvas-mode.svelte.js';
 import { Selection } from './selection.svelte.js';
 import { arrivalsToShow } from './follow.js';
+import { firedBetween } from '$lib/board/actions.js';
 
 /**
  * The open board: one snapshot, one view, one working copy, one queue.
@@ -446,8 +447,10 @@ export class Workspace {
   async #backgroundPull(): Promise<void> {
     if (!this.view) return;
     try {
+      const before = this.nodes;
       this.snapshot = await api.board();
       this.#rebuildFollowing();
+      this.#reportFiredActions(before);
     } catch {
       // A quiet poll failing is not worth interrupting anybody for; the next
       // tick tries again.
@@ -509,6 +512,22 @@ export class Workspace {
       (id) => !own.has(id),
     );
     if (joined.length) this.addMembers(joined);
+  }
+
+  /**
+   * Say which actions fired since the last poll. An auto action fires on the
+   * server after somebody's write, often a write from the CLI or an agent, so
+   * the poll is the first moment this window can know. A run started from
+   * this window reports itself and reads the board at once, so the poll after
+   * it finds nothing new.
+   */
+  #reportFiredActions(before: Record<string, NodeDto>): void {
+    for (const fired of firedBetween(before, this.nodes)) {
+      this.notify(
+        fired.state === 'failed' ? 'error' : 'info',
+        `Action ${fired.title} of ${fired.issue} ${fired.state === 'failed' ? 'failed' : 'ran'}`,
+      );
+    }
   }
 
   #reportBoardProblems(snapshot: BoardSnapshot): void {
