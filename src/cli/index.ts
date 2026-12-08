@@ -41,6 +41,7 @@ import * as library from './commands/library.js';
 import * as template from './commands/template.js';
 import * as ui from './commands/ui.js';
 import * as upgrade from './commands/upgrade.js';
+import * as board from './commands/board.js';
 import * as upstream from './commands/upstream.js';
 import { bold, dim, err, out, pad, red, reportError, yellow } from './ui.js';
 
@@ -90,6 +91,7 @@ const commands: Record<string, Command> = {
   agent,
   hcm,
   upgrade,
+  board,
 };
 const aliases: Record<string, string> = {
   publish: 'export',
@@ -166,6 +168,7 @@ const summaries: Record<string, string> = {
   agent: 'Install the light-plan agents and skills into a project',
   hcm: 'Register the agents and skills as hcm bundles, for every project',
   upgrade: 'Upgrade light-plan to the latest version on the npm registry',
+  board: 'Bring the board up to the built-in template of the installed light-plan',
 };
 
 function version(): string {

@@ -1,7 +1,7 @@
 import type { LoadedBoard } from '../board/load.js';
 import { loadBoard } from '../board/load.js';
-import { findIssue, isGenericResource } from '../board/query.js';
-import { isActiveStatus, isTerminalStatus, startStatusId } from '../config/lookup.js';
+import { findIssue, isGenericResource, isReviewUnit } from '../board/query.js';
+import { isActiveStatus, isTerminalStatus, reviewWorkStatusId, startStatusId } from '../config/lookup.js';
 import { BoardError, ConflictError } from '../errors.js';
 import type { Issue, Resource } from '../model/types.js';
 import { appendActivityEntry } from '../storage/activity.js';
@@ -132,7 +132,13 @@ function claimUnderLock(board: LoadedBoard, target: Issue, input: ClaimInput): C
 
   const holder = requireResource(fresh, input.assignee);
 
-  const status = input.status ?? startStatusId(fresh.config);
+  // A review moves to the reviewing status, which the roll-up and `lpm check`
+  // leave alone. In the first active status, the roll-up would send the parent
+  // back to the waiting status. @see docs/reviews.md
+  const status =
+    input.status ??
+    (isReviewUnit(fresh, issue) ? reviewWorkStatusId(fresh.config) : null) ??
+    startStatusId(fresh.config);
   if (!status) {
     throw new BoardError('This board declares no active status', [
       'Mark one of the statuses in .lpm/config.yml with `active: true`.',

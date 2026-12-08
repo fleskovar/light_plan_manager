@@ -250,10 +250,40 @@ up as it goes. `finish_task` returns what it carried in `rolledUp`, and the CLI
 prints it. Anything that was waiting on that feature is offered immediately —
 there is nothing to tick off by hand.
 
+A board can gate a type instead. When the type of the feature sets
+`rollup: review` in `.lpm/config.yml`, the feature moves to its waiting review
+status (for example `to_review`), and `rolledUp` reports that status. The queue
+then offers the feature to its assignee for review. Work that depends on the
+feature stays blocked until the review closes it.
+
 **Only close what you verified.** If the tests do not pass, or you could not run
 them, it is not done — say so and leave it in progress. Reporting a green run you
 did not see is the one unrecoverable mistake, because the next person builds on
 it.
+
+## 6. Work a review
+
+`next_tasks` marks a review with `stage: "review"`. A review is a gated parent
+(a feature or an epic) whose issues inside are all finished. Claim it with
+`start_task` as usual: the claim moves it to the reviewing status, for example
+`in_review`. Then read the brief with `get_instructions`. The brief returns
+`stage: "review"`, and it lists every child with its status, its body and its
+handover notes.
+
+Check the work against the requirements of the parent. Then choose one of two
+outcomes:
+
+- **Approve.** Call `finish_task` with a comment that says what you checked.
+  The parent closes, its dependents unblock, and a gated grandparent whose
+  children are now all finished moves to review in turn.
+- **Request changes.** Create one child issue under the parent for each change,
+  with `create_document { type: "bug", parent: "<parent id>", ... }`. Then add
+  a comment on the parent that lists the new issues. Do not call `finish_task`.
+  The new open issue moves the parent back to the work status, and the queue
+  offers the review again when the new work is finished.
+
+`finish_task` refuses a gated parent while an issue inside it is open. If you
+cannot decide, flag the parent with the question that stops you.
 
 ## Writing comments a reviewer can act on
 

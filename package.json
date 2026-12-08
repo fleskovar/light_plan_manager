@@ -40,7 +40,8 @@
     "assets",
     "web/dist",
     "web/dist-viewer",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=20"

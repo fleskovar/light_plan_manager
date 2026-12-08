@@ -62,8 +62,8 @@ Templates
   children, descendants, siblings, blocked_by, blocks, relates_to,
   related_files (list of text), upstream_files (list of {issue, files}
   — what the work this issue comes after touched), period, assignee, comments
-  (list), board, today (text), and every issue type this board declares —
-  \`epic\` is the nearest epic above this issue.
+  (list), board, today (text), stage ("work" or "review"), and every issue
+  type this board declares — \`epic\` is the nearest epic above this issue.
 
   A document has:  id, type, type_label, title, body, status, status_label,
   done, active, flag, flag_label (empty when nothing has stopped), related_files,
@@ -78,6 +78,13 @@ Templates
   a gap.
 
   The full reference is docs/context-templates.md.
+
+Review briefs
+  A parent whose type sets rollup: review in .lpm/config.yml waits for review
+  when every issue inside it is finished. Its brief comes from
+  .lpm/templates/review/<type>.md, then .lpm/templates/review/default.md, then
+  a built-in review layout. In a review brief, \`stage\` is "review" and every
+  descendant carries its \`comments\` (the handover notes).
 
 Safety
   A context template is compiled to JavaScript and executed. A template that
@@ -283,7 +290,12 @@ export function run(args: string[]): number {
   // The brief is the whole of stdout, so it can be redirected or piped into a
   // prompt. Everything about *how* it was made goes to stderr.
   process.stdout.write(brief.text);
-  err(dim(`rendered ${brief.issue.id} with ${brief.source.path ?? 'the built-in layout'}`));
+  err(
+    dim(
+      `rendered ${brief.stage === 'review' ? 'the review brief of ' : ''}${brief.issue.id} ` +
+        `with ${brief.source.path ?? `the ${brief.source.name} layout`}`,
+    ),
+  );
   if (values.unsafe && brief.findings.some((finding) => finding.severity === 'danger')) {
     err(red('warn --unsafe: this template can reach outside the board, and you let it'));
   }

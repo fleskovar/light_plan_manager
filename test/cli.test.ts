@@ -752,7 +752,11 @@ describe('lpm queue simulate', () => {
     const run = lpm('queue', 'simulate', '--team');
     expect(run.status).toBe(0);
     expect(run.stdout).toContain('the whole team');
-    expect(run.stdout).toContain('3 tasks');
+    // The scrum template gates the feature and the epic, so the three stories
+    // are followed by the review of LP-3 and then the review of LP-2.
+    expect(run.stdout).toContain('5 tasks');
+    expect(run.stdout).toMatch(/LP-3 .*review/);
+    expect(run.stdout.indexOf('LP-3 ')).toBeLessThan(run.stdout.indexOf('LP-2 '));
     expect(lpm('queue', 'simulate', '--team', '--user', 'Alice').stderr).toContain(
       'Pass one of --user, --role or --team',
     );

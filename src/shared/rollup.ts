@@ -34,6 +34,19 @@
  * feature in `in_progress` whose stories all went back to `backlog` keeps
  * `in_progress`, because a person can start a container by hand.
  *
+ * A type with `rollup: review` in `.lpm/config.yml` is *gated*, and two rules
+ * replace the closing rule for it (docs/reviews.md):
+ *
+ *   - **A gated parent waits for review.** When every child is terminal, the
+ *     parent moves to the waiting status (`review: true`, neither active nor
+ *     terminal), even from an active status. A parent that already holds a
+ *     review status or a terminal status keeps it. The reviewer closes the
+ *     parent by hand. This is the one case where the roll-up moves a parent
+ *     back from an active status.
+ *   - **New work during review reopens it.** When a gated parent holds a
+ *     review status and one child is open, the parent moves to the first
+ *     active status, or to the default status when no child is begun.
+ *
  * Imports nothing, so it compiles for Node and for the browser alike.
  */
 
@@ -45,8 +58,12 @@ export interface StatusRules {
   isActive(status: string): boolean;
   /** The board's first end state, or null when it declares none. */
   terminalStatus: string | null;
-  /** The board's first active status, where reopened work lands. */
+  /** True when the board marks this status `review: true`. */
+  isReview(status: string): boolean;
+  /** The board's first active status that is not a review status, where reopened work lands. */
   activeStatus: string | null;
+  /** Where a gated parent waits for review, or null when the board declares none. */
+  reviewWaitStatus: string | null;
   /** Where a document starts life. */
   defaultStatus: string;
 }
@@ -59,6 +76,8 @@ export interface RollupLookup {
   childIdsOf(id: string): readonly string[];
   /** The status this issue holds. */
   statusOf(id: string): string;
+  /** True when the type of this issue has `rollup: review`. */
+  isGated(id: string): boolean;
 }
 
 /** A status a parent should be moved to, because of what is inside it. */
@@ -80,18 +99,26 @@ function agreedEndState(children: readonly string[]): string | null {
  * it has already says the truth.
  *
  * `children` are the statuses of the issues directly inside it. A parent with
- * nothing inside it answers for itself and is never touched.
+ * nothing inside it answers for itself and is never touched. `gated` is true
+ * when the type of the parent has `rollup: review`.
  */
 export function rolledUpStatus(
   current: string,
   children: readonly string[],
   rules: StatusRules,
+  gated = false,
 ): string | null {
   if (!children.length) return null;
+  const waits = gated && rules.reviewWaitStatus !== null;
 
   if (children.every((status) => rules.isTerminal(status))) {
     // Already closed: which end state it closed into is somebody's decision.
     if (rules.isTerminal(current)) return null;
+    if (waits) {
+      // Waiting for review, or a reviewer holds it: the reviewer decides.
+      if (rules.isReview(current)) return null;
+      return rules.reviewWaitStatus !== current ? rules.reviewWaitStatus : null;
+    }
     const target = agreedEndState(children) ?? rules.terminalStatus;
     return target && target !== current ? target : null;
   }
@@ -99,8 +126,9 @@ export function rolledUpStatus(
   // Open work inside. A child is begun when it is active or finished.
   const begun = children.some((status) => rules.isTerminal(status) || rules.isActive(status));
 
-  if (rules.isTerminal(current)) {
-    // A closed parent with open work inside it reopens.
+  if (rules.isTerminal(current) || (waits && rules.isReview(current))) {
+    // A closed parent with open work inside it reopens. So does a gated parent
+    // in review, when the reviewer added work to it.
     const target = (begun ? rules.activeStatus : null) ?? rules.defaultStatus;
     return target !== current ? target : null;
   }
@@ -127,12 +155,33 @@ export function rollupsUpward(
   lookup: RollupLookup,
   rules: StatusRules,
 ): StatusRollup[] {
+  return walkUp(lookup.parentOf(from), new Set([from]), lookup, rules);
+}
+
+/**
+ * Walk up from `start` itself and report every issue that has to move, `start`
+ * first. `moveNode` calls this for the parent that an issue left: its contents
+ * changed although its own status did not.
+ */
+export function rollupsFrom(
+  start: string | null,
+  lookup: RollupLookup,
+  rules: StatusRules,
+): StatusRollup[] {
+  return walkUp(start, new Set(), lookup, rules);
+}
+
+function walkUp(
+  start: string | null,
+  seen: Set<string>,
+  lookup: RollupLookup,
+  rules: StatusRules,
+): StatusRollup[] {
   const moved = new Map<string, string>();
   const statusOf = (id: string): string => moved.get(id) ?? lookup.statusOf(id);
   const out: StatusRollup[] = [];
-  const seen = new Set<string>([from]);
 
-  let current = lookup.parentOf(from);
+  let current = start;
   while (current && !seen.has(current)) {
     seen.add(current);
     const was = statusOf(current);
@@ -140,6 +189,7 @@ export function rollupsUpward(
       was,
       lookup.childIdsOf(current).map(statusOf),
       rules,
+      lookup.isGated(current),
     );
     if (!next) break;
     moved.set(current, next);
@@ -171,7 +221,7 @@ export function rollupsAcross(
     const children = lookup.childIdsOf(id);
     if (!children.length) continue;
     const was = statusOf(id);
-    const next = rolledUpStatus(was, children.map(statusOf), rules);
+    const next = rolledUpStatus(was, children.map(statusOf), rules, lookup.isGated(id));
     if (!next) continue;
     moved.set(id, next);
     out.push({ id, from: was, to: next });

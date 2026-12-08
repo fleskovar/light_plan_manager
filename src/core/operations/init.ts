@@ -15,7 +15,8 @@ import { LPM_DIR, boardPathsAt, boardPathsFor } from '../storage/paths.js';
 import { centralBoardsDir, createCentralBoardDir } from './central-store.js';
 import { writeState } from '../storage/state.js';
 import { writeBoardIndex } from './board-index.js';
-import { defaultBoardTemplate, readBoardTemplate } from './board-template.js';
+import { BUILTIN_TEMPLATES, defaultBoardTemplate, readBoardTemplate } from './board-template.js';
+import { configWithBoardTemplate, lightPlanVersion } from './board-update.js';
 import { createPeriod } from './create.js';
 import { configWithPlanning } from './planning.js';
 
@@ -173,7 +174,14 @@ function writeNewBoard(paths: BoardPaths, options: InitOptions): Omit<InitResult
     (options.planning ?? 'queue') === 'queue' &&
     hasPeriods(template.config) &&
     !/^planning:/m.test(prefixed);
-  const configText = startsInQueue ? configWithPlanning(prefixed, 'queue') : prefixed;
+  // A board from a built-in template records the template and the version, so
+  // that `lpm board update` knows what to compare the board with. The record
+  // goes before the planning block, so that `lpm planning` adds and removes
+  // its block at the end of the file, as before.
+  const recorded = (BUILTIN_TEMPLATES as readonly string[]).includes(name)
+    ? configWithBoardTemplate(prefixed, { name, version: lightPlanVersion() })
+    : prefixed;
+  const configText = startsInQueue ? configWithPlanning(recorded, 'queue') : recorded;
   const { config, errors } = parseConfigText(configText);
   if (!config) {
     throw new BoardError(`Template "${name}" is not a valid board config`, errors);

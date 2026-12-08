@@ -16,6 +16,11 @@ key_prefix: LP
 # light-plan knows the word "done", it reads this flag. A container's status
 # derives from it: close the last issue in a card's parent and the parent closes
 # too. `lpm check --fix` rolls up a board where that never happened.
+#
+# `review: true` marks the two statuses of the review gate. An epic sets
+# `rollup: review`, so it does not close when its last story is finished. It
+# moves to `awaiting_review`, and the queue offers it to its assignee for
+# review. Claiming it moves it to `review`. See docs/reviews.md.
 statuses:
   - id: backlog
     label: Backlog
@@ -24,9 +29,13 @@ statuses:
   - id: in_progress
     label: In Progress
     active: true
+  - id: awaiting_review
+    label: Awaiting Review
+    review: true
   - id: review
     label: Review
     active: true
+    review: true
   - id: done
     label: Done
     terminal: true
@@ -129,6 +138,8 @@ resource_types:
 issue_types:
   epic:
     label: Epic
+    # Waits for review when every story inside it is finished.
+    rollup: review
     attributes:
       owner:
         type: string

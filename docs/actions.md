@@ -558,3 +558,8 @@ the other skills. Update the skill when this document changes.
   terminal) leaves the result `running`. Reset the action to fire it again.
 - The runner fires due actions in board order, one after the other. It does not
   run two commands at the same time.
+- On a gated issue type (`rollup: review`, [reviews.md](reviews.md)), the
+  status roll-up moves a parent to the waiting status when every child is
+  terminal. A trigger with `source: self` and `status: [done]` on that parent
+  fires after the reviewer closes it, not after the last child. A trigger with
+  `source: children` and `status: [done]` still fires after the last child.

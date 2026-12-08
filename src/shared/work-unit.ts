@@ -61,3 +61,29 @@ export function workUnits(
 ): WorkUnitNode[] {
   return nodes.filter((node) => isWorkUnit(node, isAtomicType, getParent, isParent(node.id)));
 }
+
+/**
+ * A gated parent that waits for review, or that a reviewer holds: the review is
+ * the piece of work the board offers, and the parent is its subject.
+ *
+ * Four conditions, all required:
+ *
+ *   - the type of the parent has `rollup: review` (`gated`);
+ *   - its status has `review: true` (`statusIsReview`);
+ *   - it has at least one child, so a childless feature set to a review status
+ *     by hand stays ordinary work;
+ *   - every child is terminal, so a parent that a reviewer reopened with new
+ *     work is not offered until that work is done.
+ *
+ * Kept apart from `isWorkUnit` on purpose. The load report, the period effort
+ * and the cohesion rule count work units, and a review counts as no effort.
+ * @see docs/reviews.md
+ */
+export function isReviewUnit(
+  gated: boolean,
+  statusIsReview: boolean,
+  childStatuses: readonly string[],
+  isTerminal: (status: string) => boolean,
+): boolean {
+  return gated && statusIsReview && childStatuses.length > 0 && childStatuses.every(isTerminal);
+}

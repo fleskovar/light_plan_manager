@@ -13,6 +13,7 @@ import {
   writeUserSettings,
   writeUserTemplate,
 } from '../storage/user.js';
+import { configWithoutBoardTemplate } from './board-update.js';
 import { configWithExperimental } from './experimental.js';
 import { configWithPlanning } from './planning.js';
 import { configWithQueueExcluded } from './queue-excluded.js';
@@ -31,9 +32,11 @@ import { configWithQueueExcluded } from './queue-excluded.js';
  * `setDefaultBoardTemplate` writes the key. When the key is absent, or names a
  * template that no longer exists, `lpm init` uses `scrum`.
  *
- * A board does not record the template that it started from. After `lpm init`,
- * `.lpm/config.yml` is the only copy, and the board never reads the template
- * again.
+ * After `lpm init`, `.lpm/config.yml` is the only copy of the config. For a
+ * built-in template, `lpm init` writes the key `board_template`, which holds
+ * the template name and the light-plan version. `lpm board update` reads the
+ * key, compares the board with the built-in template of the installed
+ * version, and offers the changes (`operations/board-update.ts`).
  */
 
 export const BUILTIN_TEMPLATES = ['scrum', 'kanban', 'blank'] as const;
@@ -149,8 +152,10 @@ export function readBoardTemplate(template: string): { text: string; name: strin
 }
 
 /**
- * The text of a board config without the keys `planning`, `experimental` and
- * `queue_excluded`, and without the keys of `BOARD_ONLY_KEYS`. Every other key
+ * The text of a board config without the keys `planning`, `experimental`,
+ * `queue_excluded` and `board_template`, and without the keys of
+ * `BOARD_ONLY_KEYS`. The key `board_template` describes this board, not a new
+ * one. Every other key
  * stays as the board wrote it.
  *
  * `configWithPlanning`, `configWithExperimental` and `configWithQueueExcluded`
@@ -163,7 +168,7 @@ export function readBoardTemplate(template: string): { text: string; name: strin
 export function boardTemplateText(configText: string): string {
   const doc = parseDocument(
     configWithQueueExcluded(
-      configWithExperimental(configWithPlanning(configText, 'periods'), false),
+      configWithExperimental(configWithPlanning(configWithoutBoardTemplate(configText), 'periods'), false),
       [],
     ),
   );

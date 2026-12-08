@@ -133,9 +133,48 @@ export function isActiveStatus(config: BoardConfig, status: string): boolean {
   return activeStatusIds(config).includes(status);
 }
 
-/** The status `lpm task start` moves an issue into. */
+/**
+ * The status `lpm task start` moves an issue into: the first active status
+ * that is not a review status. A board whose only active statuses are review
+ * statuses falls back to the first active status.
+ */
 export function startStatusId(config: BoardConfig): string | null {
-  return activeStatusIds(config)[0] ?? null;
+  const active = activeStatusIds(config);
+  return active.find((id) => !isReviewStatus(config, id)) ?? active[0] ?? null;
+}
+
+/** True when the board marks this status `review: true`. */
+export function isReviewStatus(config: BoardConfig, status: string): boolean {
+  return config.statuses.find((entry) => entry.id === status)?.review === true;
+}
+
+/**
+ * The status where a gated parent waits for review: the first status with
+ * `review: true` that is neither active nor terminal. Null when the board
+ * declares none.
+ */
+export function reviewWaitStatusId(config: BoardConfig): string | null {
+  return (
+    config.statuses.find(
+      (status) => status.review && !status.terminal && !isActiveStatus(config, status.id),
+    )?.id ?? null
+  );
+}
+
+/**
+ * The status a claimed review moves into: the first status with `review: true`
+ * that is also active. Null when the board declares none.
+ */
+export function reviewWorkStatusId(config: BoardConfig): string | null {
+  return config.statuses.find((status) => status.review && isActiveStatus(config, status.id))?.id ?? null;
+}
+
+/**
+ * True when an issue of this type waits for review when every child is
+ * terminal (`rollup: review`), instead of closing. @see docs/reviews.md
+ */
+export function isGatedType(config: BoardConfig, type: string): boolean {
+  return config.issue_types[type]?.rollup === 'review';
 }
 
 /**
@@ -147,8 +186,10 @@ export function statusRulesFor(config: BoardConfig): StatusRules {
   return {
     isTerminal: (status) => isTerminalStatus(config, status),
     isActive: (status) => isActiveStatus(config, status),
+    isReview: (status) => isReviewStatus(config, status),
     terminalStatus: terminalStatusId(config),
     activeStatus: startStatusId(config),
+    reviewWaitStatus: reviewWaitStatusId(config),
     defaultStatus: config.default_status,
   };
 }

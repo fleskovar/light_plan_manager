@@ -2,8 +2,8 @@ import type { LoadedBoard } from '../board/load.js';
 import type { IssueFlagRollup } from '../board/flag-rollup.js';
 import { flagRollupsFor } from '../board/flag-rollup.js';
 import type { IssueRollup } from '../board/rollup.js';
-import { rollupsFor } from '../board/rollup.js';
-import { isTerminalStatus } from '../config/lookup.js';
+import { rollupsFor, rollupsForMove } from '../board/rollup.js';
+import { isReviewStatus, isTerminalStatus } from '../config/lookup.js';
 import type { Issue } from '../model/types.js';
 import { flagLabel } from '../model/types.js';
 import { appendActivityEntry } from '../storage/activity.js';
@@ -34,16 +34,21 @@ export interface AppliedRollup extends IssueRollup {
 }
 
 function note(rollup: IssueRollup, board: LoadedBoard): { heading: string; text: string } {
-  const closing = isTerminalStatus(board.config, rollup.to);
-  const reopening = isTerminalStatus(board.config, rollup.from);
-  return {
-    heading: `status rolled up: ${rollup.from} → ${rollup.to}`,
-    text: closing
-      ? 'Every issue inside it is finished.'
-      : reopening
-        ? 'There is open work inside it again.'
-        : 'Work inside it has started.',
-  };
+  const { config } = board;
+  const heading = `status rolled up: ${rollup.from} → ${rollup.to}`;
+  if (isTerminalStatus(config, rollup.to)) {
+    return { heading, text: 'Every issue inside it is finished.' };
+  }
+  if (isReviewStatus(config, rollup.to)) {
+    return { heading, text: 'Every issue inside it is finished. It waits for review.' };
+  }
+  if (isReviewStatus(config, rollup.from)) {
+    return { heading, text: 'New work was added to it during review.' };
+  }
+  if (isTerminalStatus(config, rollup.from)) {
+    return { heading, text: 'There is open work inside it again.' };
+  }
+  return { heading, text: 'Work inside it has started.' };
 }
 
 /**
@@ -92,6 +97,19 @@ export function writeRollups(board: LoadedBoard, rollups: IssueRollup[]): Applie
  */
 export function propagateStatus(board: LoadedBoard, issue: Issue, status: string): AppliedRollup[] {
   return writeRollups(board, rollupsFor(board, issue, status));
+}
+
+/**
+ * Like `propagateStatus`, for an issue that may also have left `oldParentId`.
+ * Both parent chains are rolled up, because both changed their contents.
+ */
+export function propagateMove(
+  board: LoadedBoard,
+  issue: Issue,
+  status: string,
+  oldParentId: string | null,
+): AppliedRollup[] {
+  return writeRollups(board, rollupsForMove(board, issue, status, oldParentId));
 }
 
 // --- the flag roll-up -----------------------------------------------------

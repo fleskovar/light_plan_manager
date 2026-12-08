@@ -118,7 +118,9 @@ export interface NodeView {
   /**
    * The work log. Read on demand and only for the document a brief is about —
    * every other view carries an empty list, because opening a `_comments.md`
-   * for the whole ancestry to render one heading is not worth the reads.
+   * for the whole ancestry to render one heading is not worth the reads. A
+   * review brief also reads it for every descendant, because the handover
+   * notes of the finished work are what a reviewer reads.
    */
   comments: Comment[];
 
@@ -140,6 +142,11 @@ export interface NodeView {
  */
 export interface InstructionContext extends Record<string, unknown> {
   issue: NodeView;
+  /**
+   * `review` when the issue is a gated parent offered for review (every child
+   * is terminal), else `work`. @see docs/reviews.md
+   */
+  stage: 'work' | 'review';
   board: { name: string; key_prefix: string; statuses: string[] };
   today: string;
   parent: NodeView | null;
@@ -223,6 +230,7 @@ const RESERVED_ROOT_KEYS = new Set([
   'period',
   'assignee',
   'comments',
+  'stage',
   'loop',
 ]);
 
@@ -413,8 +421,13 @@ function referencedDocs(board: LoadedBoard, target: NodeView): LibraryDocView[] 
 export interface ContextOptions {
   /** Today as YYYY-MM-DD. Injectable so a brief is testable. */
   today?: string;
-  /** Read the target's `_comments.md`. On by default. */
+  /**
+   * Read the target's `_comments.md`. On by default. With `stage: 'review'`,
+   * also read the comments of every descendant.
+   */
   includeComments?: boolean;
+  /** `review` for a review brief. Defaults to `work`. */
+  stage?: 'work' | 'review';
 }
 
 /**
@@ -431,10 +444,21 @@ export function buildContext(
   const views = buildViews(board);
   const target = views.get(issue.id) ?? baseView(board, issue);
   target.is_target = true;
-  if (options.includeComments !== false) target.comments = readComments(issue.dir);
+  const stage = options.stage ?? 'work';
+  if (options.includeComments !== false) {
+    target.comments = readComments(issue.dir);
+    // A reviewer reads the handover note that each finished child left.
+    if (stage === 'review') {
+      for (const view of target.descendants) {
+        const node = board.byId.get(view.id);
+        if (node) view.comments = readComments(node.dir);
+      }
+    }
+  }
 
   const context: InstructionContext = {
     issue: target,
+    stage,
     board: {
       name: path.basename(board.paths.root),
       key_prefix: board.config.key_prefix,

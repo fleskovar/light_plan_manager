@@ -7,7 +7,11 @@ import type {
   ResourceDto,
   TemplateDto,
 } from '$shared';
-import { isWorkUnit as sharedIsWorkUnit, workUnits as sharedWorkUnits } from '$shared';
+import {
+  isReviewUnit as sharedIsReviewUnit,
+  isWorkUnit as sharedIsWorkUnit,
+  workUnits as sharedWorkUnits,
+} from '$shared';
 import { blockerIds, progressComparator, rollUpDependencies } from '$shared';
 import type {
   BlockingLookup,
@@ -304,6 +308,44 @@ export function workUnitsOf(
 }
 
 /**
+ * True when the queue offers the issue as a review: its type sets
+ * `rollup: review`, its status sets `review: true`, it has at least one child
+ * and every child is terminal. `isReviewUnit` in `src/core/board/query.ts`
+ * answers the same question for the engine.
+ *
+ * @see src/shared/work-unit.ts (`isReviewUnit`) and docs/reviews.md.
+ */
+export function isReviewUnit(
+  nodes: WorkingNodes,
+  config: ConfigDto,
+  issue: IssueDto,
+  index?: NodeIndex,
+): boolean {
+  if (config.types[issue.type]?.gated !== true) return false;
+  const isReview = (status: string): boolean =>
+    config.statuses.find((entry) => entry.id === status)?.review === true;
+  if (!isReview(issue.status)) return false;
+  const children = childrenOf(nodes, issue.id, index).filter(
+    (node): node is IssueDto => node.kind === 'issue',
+  );
+  return sharedIsReviewUnit(
+    true,
+    true,
+    children.map((child) => child.status),
+    (status) => config.statuses.find((entry) => entry.id === status)?.terminal === true,
+  );
+}
+
+/** Every issue that the queue offers as a review, in board order. */
+export function reviewUnitsOf(
+  nodes: WorkingNodes,
+  config: ConfigDto,
+  index?: NodeIndex,
+): IssueDto[] {
+  return nodesOfKind(nodes, 'issue').filter((issue) => isReviewUnit(nodes, config, issue, index));
+}
+
+/**
  * The work under one issue: the units inside it, or the issue itself when it is
  * one. What "and everything under it" means anywhere a container stands in for
  * its contents.
@@ -349,6 +391,10 @@ function blockingLookup(
     isWorkUnit: (id) => {
       const node = issue(id);
       return node ? isWorkUnit(nodes, config, node, index) : false;
+    },
+    isGated: (id) => {
+      const node = issue(id);
+      return node ? config.types[node.type]?.gated === true : false;
     },
   };
 }

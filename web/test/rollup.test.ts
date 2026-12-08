@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyChange, replay } from '$lib/board/working.js';
 import { applyStatusRollup } from '$lib/board/rollup.js';
 import { NodeIndexImpl } from '$lib/board/index.js';
-import { board, config, issue, sampleBoard } from './fixtures.js';
+import { board, config, gatedConfig, issue, sampleBoard } from './fixtures.js';
 
 /**
  * The screen has to agree with what the engine will do on push: closing the
@@ -59,6 +59,50 @@ describe('applyStatusRollup', () => {
     expect(applyStatusRollup(withIndex, 'S2', config, new NodeIndexImpl(withIndex))).toEqual(
       applyStatusRollup(without, 'S2', config),
     );
+  });
+});
+
+describe('applyStatusRollup with a review gate', () => {
+  const gated = gatedConfig('feature');
+
+  it('moves a gated feature to the waiting status, and leaves the epic open', () => {
+    const nodes = board(
+      issue('E', 'epic', null, { status: 'in_progress' }),
+      issue('F', 'feature', 'E', { status: 'in_progress' }),
+      issue('S1', 'user_story', 'F', { status: 'done' }),
+      issue('S2', 'user_story', 'F', { status: 'done' }),
+    );
+    expect(applyStatusRollup(nodes, 'S2', gated)).toEqual(['F']);
+    expect(statusOf(nodes, 'F')).toBe('to_review');
+    expect(statusOf(nodes, 'E')).toBe('in_progress');
+  });
+
+  it('keeps a claimed review in the reviewing status', () => {
+    const nodes = board(
+      issue('F', 'feature', null, { status: 'in_review' }),
+      issue('S1', 'user_story', 'F', { status: 'done' }),
+    );
+    expect(applyStatusRollup(nodes, 'S1', gated)).toEqual([]);
+    expect(statusOf(nodes, 'F')).toBe('in_review');
+  });
+
+  it('reopens a feature in review when a story is added', () => {
+    const nodes = board(
+      issue('F', 'feature', null, { status: 'in_review' }),
+      issue('S1', 'user_story', 'F', { status: 'done' }),
+      issue('S2', 'user_story', 'F'),
+    );
+    expect(applyStatusRollup(nodes, 'S2', gated)).toEqual(['F']);
+    expect(statusOf(nodes, 'F')).toBe('in_progress');
+  });
+
+  it('closes an ungated feature as before', () => {
+    const nodes = board(
+      issue('F', 'feature', null, { status: 'in_progress' }),
+      issue('S1', 'user_story', 'F', { status: 'done' }),
+    );
+    expect(applyStatusRollup(nodes, 'S1', gatedConfig())).toEqual(['F']);
+    expect(statusOf(nodes, 'F')).toBe('done');
   });
 });
 

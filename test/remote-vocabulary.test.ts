@@ -147,6 +147,9 @@ describe('the draft a shipped template gets', () => {
       backlog: 'To Do',
       ready: 'To Do',
       in_progress: 'In Progress',
+      // A waiting review status is neither active nor terminal, so it drafts
+      // onto the first open state.
+      to_review: 'To Do',
       in_review: 'In Progress',
       done: 'Done',
     });
@@ -176,6 +179,7 @@ describe('the draft a shipped template gets', () => {
       backlog: 'Backlog',
       ready: 'Todo',
       in_progress: 'In Progress',
+      to_review: 'Todo',
       in_review: 'In Review',
       done: 'Done',
     });

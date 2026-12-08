@@ -1,7 +1,7 @@
-import { statusRulesFor } from '../config/lookup.js';
+import { isGatedType, statusRulesFor } from '../config/lookup.js';
 import type { Issue } from '../model/types.js';
 import type { RollupLookup, StatusRollup } from '../../shared/rollup.js';
-import { rollupsAcross, rollupsUpward } from '../../shared/rollup.js';
+import { rollupsAcross, rollupsFrom, rollupsUpward } from '../../shared/rollup.js';
 import type { LoadedBoard } from './load.js';
 
 /**
@@ -56,6 +56,10 @@ function rollupLookupFor(
     parentOf,
     childIdsOf: (id) => children.get(id) ?? [],
     statusOf: (id) => status.get(id) ?? board.byId.get(id)?.status ?? '',
+    isGated: (id) => {
+      const type = board.byId.get(id)?.type;
+      return type !== undefined && isGatedType(board.config, type);
+    },
   };
 }
 
@@ -87,6 +91,41 @@ export function rollupsFor(board: LoadedBoard, issue: Issue, status: string): Is
       ),
       statusRulesFor(board.config),
     ),
+  );
+}
+
+/**
+ * The roll-ups of a change that can also move the issue to another parent.
+ *
+ * The new parent chain is walked first, as in `rollupsFor`. When the issue left
+ * `oldParentId`, that parent lost a child, so its chain is walked as well, from
+ * the old parent itself. An ancestor that both chains move is reported once,
+ * with the status of the second walk.
+ */
+export function rollupsForMove(
+  board: LoadedBoard,
+  issue: Issue,
+  status: string,
+  oldParentId: string | null,
+): IssueRollup[] {
+  const rules = statusRulesFor(board.config);
+  const statuses = new Map([[issue.id, status]]);
+  const parents = new Map([[issue.id, issue.parentId]]);
+  const first = rollupsUpward(issue.id, rollupLookupFor(board, statuses, parents), rules);
+  if (!oldParentId || oldParentId === issue.parentId) return resolve(board, first);
+
+  for (const rollup of first) statuses.set(rollup.id, rollup.to);
+  const second = rollupsFrom(oldParentId, rollupLookupFor(board, statuses, parents), rules);
+
+  const merged = new Map<string, StatusRollup>();
+  for (const rollup of first) merged.set(rollup.id, rollup);
+  for (const rollup of second) {
+    const earlier = merged.get(rollup.id);
+    merged.set(rollup.id, earlier ? { id: rollup.id, from: earlier.from, to: rollup.to } : rollup);
+  }
+  return resolve(
+    board,
+    [...merged.values()].filter((rollup) => rollup.from !== rollup.to),
   );
 }
 

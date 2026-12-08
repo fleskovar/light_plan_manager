@@ -286,7 +286,20 @@ finish_task { id: "LP-42", comment: "<the handover note>" }
 
 Do not close the parent yourself: a container's status is derived, so closing the
 last open issue in a feature closes the feature and its epic with it. What it
-carried comes back in `rolledUp`.
+carried comes back in `rolledUp`. On a board where the type of the feature sets
+`rollup: review`, the feature moves to its review status instead, and a
+reviewer closes it.
+
+### Reviews
+
+`next_tasks` can offer a review: an item with `stage: "review"` is a feature or
+an epic whose issues inside are all finished. Claim it with `start_task`, read
+the brief with `get_instructions`, and check each child against the
+requirements of the parent. Approve with `finish_task` and a comment that says
+what you checked. To request changes, create one child issue under the parent
+for each change, comment on the parent with the new ids, and do not call
+`finish_task`. The skill `lpm-delivery` (section "Work a review") has the
+details.
 
 `finish_task` takes the comment in the same call — use that, so the note and the
 status change land together.

@@ -37,6 +37,10 @@ const typeSchema = z.object({
   generic: z.boolean().optional(),
   atomic: z.boolean().optional(),
   questions: z.boolean().optional(),
+  // What the status roll-up does to an issue of this type when every child is
+  // terminal: `close` it (the default), or move it to the review waiting
+  // status. @see docs/reviews.md
+  rollup: z.enum(['close', 'review']).optional(),
 });
 
 const statusSchema = z.object({
@@ -44,6 +48,9 @@ const statusSchema = z.object({
   label: z.string().min(1),
   terminal: z.boolean().optional(),
   active: z.boolean().optional(),
+  // A status of the review gate. Without `active` it is the waiting status, and
+  // with `active` it is the reviewing status. @see docs/reviews.md
+  review: z.boolean().optional(),
 });
 
 const hierarchySchema = z.array(z.union([z.string(), z.array(z.string()).min(1)])).min(1);
@@ -163,6 +170,16 @@ const rawConfigSchema = z.object({
   // The ids of the issues that the queue does not offer, with every issue
   // inside them. Absent means an empty list. @see operations/queue-excluded.ts
   queue_excluded: z.array(z.string().min(1)).optional(),
+
+  // The built-in template the board started from, and the light-plan version
+  // whose template changes it holds. @see operations/board-update.ts
+  board_template: z
+    .object({
+      name: z.string().min(1),
+      version: z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'must be a version such as 0.1.12'),
+    })
+    .strict()
+    .optional(),
 });
 
 type RawConfig = z.infer<typeof rawConfigSchema>;
@@ -310,6 +327,53 @@ function checkTypeFlag(
 }
 
 /**
+ * The key `rollup` is read only for issue types. On a period, resource or squad
+ * type nothing reads it, so the key is a typo.
+ */
+function checkRollupKey(kind: DeclaredKind, types: RawConfig['issue_types'], errors: string[]): void {
+  const key = NAMESPACE_KEYS[kind].types;
+  for (const [name, def] of Object.entries(types)) {
+    if (def.rollup !== undefined) {
+      errors.push(`${key}.${name}.rollup: only issue types have a roll-up`);
+    }
+  }
+}
+
+/**
+ * The review gate needs two statuses: one where a parent waits (`review: true`,
+ * neither active nor terminal) and one where a reviewer works on it
+ * (`review: true` and `active: true`). An atomic type is already offered whole,
+ * so a gate on it would offer the same issue twice.
+ */
+function checkReviewGate(raw: RawConfig, errors: string[]): void {
+  for (const status of raw.statuses) {
+    if (status.review && status.terminal) {
+      errors.push(`statuses.${status.id}: a review status cannot be terminal`);
+    }
+  }
+  const gated = Object.entries(raw.issue_types).filter(([, def]) => def.rollup === 'review');
+  for (const [name, def] of gated) {
+    if (def.atomic) {
+      errors.push(
+        `issue_types.${name}.rollup: an atomic type cannot wait for review, because the queue already offers it whole`,
+      );
+    }
+  }
+  if (!gated.length) return;
+  const names = gated.map(([name]) => name).join(', ');
+  if (!raw.statuses.some((status) => status.review && !status.active && !status.terminal)) {
+    errors.push(
+      `statuses: ${names} set rollup: review, so one status must have review: true and be neither active nor terminal (the waiting status)`,
+    );
+  }
+  if (!raw.statuses.some((status) => status.review && status.active)) {
+    errors.push(
+      `statuses: ${names} set rollup: review, so one status must have review: true and active: true (the reviewing status)`,
+    );
+  }
+}
+
+/**
  * `priority_attribute` / `effort_attribute` name an issue attribute the engine
  * reads (to rank work and to add up load), so the named attribute has to exist
  * and have a usable type wherever it is declared.
@@ -426,6 +490,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
       errors.push(`statuses.${status.id}: a status cannot be both terminal and active`);
     }
   }
+  checkReviewGate(raw, errors);
 
   checkIssueAttributeRef('priority_attribute', raw.priority_attribute, raw.issue_types, ['enum'], errors);
   checkIssueAttributeRef('effort_attribute', raw.effort_attribute, raw.issue_types, ['int', 'float'], errors);
@@ -435,6 +500,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
     checkTypeFlag('generic', 'resource', 'period', raw.period_types ?? {}, errors);
     checkTypeFlag('atomic', 'issue', 'period', raw.period_types ?? {}, errors);
     checkTypeFlag('questions', 'issue', 'period', raw.period_types ?? {}, errors);
+    checkRollupKey('period', raw.period_types ?? {}, errors);
   }
   // The catch-all period new issues fall into (`lpm init` writes it). Only the
   // shape is checked here — whether the document exists is the board's
@@ -451,12 +517,14 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
   if (usesResources) {
     checkTypeFlag('atomic', 'issue', 'resource', raw.resource_types ?? {}, errors);
     checkTypeFlag('questions', 'issue', 'resource', raw.resource_types ?? {}, errors);
+    checkRollupKey('resource', raw.resource_types ?? {}, errors);
   }
   const usesSquads = checkOptionalNamespace('squad', raw, hierarchies.squad, errors);
   if (usesSquads) {
     checkTypeFlag('generic', 'resource', 'squad', raw.squad_types ?? {}, errors);
     checkTypeFlag('atomic', 'issue', 'squad', raw.squad_types ?? {}, errors);
     checkTypeFlag('questions', 'issue', 'squad', raw.squad_types ?? {}, errors);
+    checkRollupKey('squad', raw.squad_types ?? {}, errors);
   }
 
   // Ids from different namespaces must never collide...
@@ -560,6 +628,7 @@ export function parseConfigText(text: string): ConfigResult {
       planning: raw.planning ?? 'periods',
       experimental: raw.experimental === true,
       queue_excluded: [...new Set(raw.queue_excluded ?? [])],
+      board_template: raw.board_template ?? null,
     },
     errors: [],
   };

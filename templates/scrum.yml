@@ -27,6 +27,13 @@ key_prefix: LP
 # `active: true` marks work in progress, which is where `lpm task start` moves
 # an issue and what `lpm task current` lists. When an issue inside a container
 # becomes active or finished, the container moves to the first active status.
+#
+# `review: true` marks the two statuses of the review gate. A type with
+# `rollup: review` (feature and epic below) does not close when every issue
+# inside it is finished. It moves to `to_review` (review, neither active nor
+# terminal), and the queue offers it to its assignee for review. Claiming it
+# moves it to `in_review` (review and active). The reviewer closes it, or adds
+# issues to it, which moves it back to `in_progress`. See docs/reviews.md.
 statuses:
   - id: backlog
     label: Backlog
@@ -35,9 +42,13 @@ statuses:
   - id: in_progress
     label: In Progress
     active: true
+  - id: to_review
+    label: To Review
+    review: true
   - id: in_review
     label: In Review
     active: true
+    review: true
   - id: done
     label: Done
     terminal: true
@@ -260,6 +271,8 @@ issue_types:
 
   epic:
     label: Epic
+    # Waits for review when every feature inside it is finished.
+    rollup: review
     attributes:
       owner:
         type: string
@@ -294,6 +307,8 @@ issue_types:
 
   feature:
     label: Feature
+    # Waits for review when every story inside it is finished.
+    rollup: review
     attributes:
       priority:
         type: enum

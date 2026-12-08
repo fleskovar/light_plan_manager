@@ -13,7 +13,9 @@ import {
   flagLabel,
   flaggedIssues,
   isDerivedFlag,
+  isReviewUnit,
   listComments,
+  assertReviewClosable,
   moveNode,
   nextTasks,
   removeComment,
@@ -55,8 +57,8 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
       title: 'What to work on next',
       description:
         'Work that is ready to start, best first: assigned to this resource or waiting in a ' +
-        'pool it covers, with nothing unfinished blocking it. Containers are never offered — ' +
-        'the work units under them carry the work. A work unit is an issue with no children, ' +
+        'pool it covers, with nothing unfinished blocking it. Containers are not offered as ' +
+        'work — the work units under them carry the work. A work unit is an issue with no children, ' +
         'or one whose type the board declares `atomic`, which is taken whole: it is offered ' +
         'even when it has children, and what is nested inside it is its own checklist and is ' +
         'never offered separately. This is the ranking `lpm task next` uses. If this ' +
@@ -64,7 +66,10 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
         'Work scheduled in a period somebody switched off is not offered either — the switch ' +
         'means "not this one" — though it stays readable with `get_document` and startable by ' +
         'id. Take the top item you can honestly start, then call `get_instructions` on it for ' +
-        'the context to do it with.',
+        'the context to do it with. An item with `stage: "review"` is a parent whose type the ' +
+        'board declares `rollup: review`, offered because every issue inside it is finished. ' +
+        'Its brief tells you to review that work: approve it with `finish_task`, or add child ' +
+        'issues for the changes it needs.',
       inputSchema: {
         assignee: z.string().optional().describe('A resource id or name; defaults to the session user'),
         includeUnassigned: z.boolean().default(false),
@@ -96,6 +101,8 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
           // How the work reached you: yours, or waiting in a pool you cover.
           route: task.route,
           pool: task.pool?.id ?? null,
+          // `review`: review the finished work inside it. @see docs/reviews.md
+          stage: task.stage,
         })),
       });
     }),
@@ -207,6 +214,8 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
       return json({
         started: result.issue.id,
         status: result.issue.status,
+        // `review` when this is a gated parent whose work is finished.
+        stage: isReviewUnit(context.board(), result.issue) ? 'review' : 'work',
         assignee: result.holder.id,
         // Nothing changed: this session already had it in progress.
         alreadyYours: result.alreadyHeld,
@@ -227,7 +236,9 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
         'in the same call — the next person to read this issue will want it. ' +
         'Finishing the last open issue in a feature finishes the feature too, and so on up the ' +
         'tree — `rolledUp` lists what went with it, and anything that was waiting on those is ' +
-        'ready now.',
+        'ready now. On a board where a type waits for review, the feature moves to the review ' +
+        'status instead, and the queue offers it to its assignee. Finishing a review closes ' +
+        'the reviewed issue. It fails while an issue inside it is open.',
       inputSchema: {
         id: z.string(),
         comment: z.string().optional().describe('Appended to the issue before it is closed'),
@@ -241,6 +252,8 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
 
       const status = terminalStatusId(board.config);
       if (!status) throw new BoardError('This board declares no terminal status');
+      // Before the comment, so a refused finish leaves no note that says done.
+      assertReviewClosable(board, issue);
 
       if (args.comment) {
         addComment(board, issue.id, { body: args.comment, author: context.authorName(board) });

@@ -346,8 +346,15 @@ export async function createPiRunner(options: PiRunnerOptions): Promise<PiRunner
         'pagers, no editors, no `start`/`open`/`code`, no watch modes or servers ' +
         `that stay up (a command is killed after ${commandTimeout}s). Read files ` +
         'with the read tool, and run tests once rather than in watch mode.\n\n' +
-        'When you have finished this task, or if you cannot, call the ' +
-        '`submit_result` tool with your outcome. Do not stop without calling it.';
+        (request.stage === 'review'
+          ? 'This task is a review. To approve the work, call `submit_result` with ' +
+            '`completed: true` and say what you checked. To request changes, create one ' +
+            `child issue for each change with \`lpm new <type> "<title>" --parent ${request.issue.id}\`, ` +
+            'then call `submit_result` with `completed: true` and list the issues you ' +
+            'created. If you cannot decide, call ' +
+            '`submit_result` with `completed: false` and the reason.'
+          : 'When you have finished this task, or if you cannot, call the ' +
+            '`submit_result` tool with your outcome. Do not stop without calling it.');
 
       const run = session.prompt(brief);
       if (options.timeoutMs && options.timeoutMs > 0) {

@@ -6,7 +6,7 @@ import { nowIso } from '../storage/document.js';
 import { gitIdentity } from '../storage/git.js';
 import { writeBoardIndex } from './board-index.js';
 import type { AppliedFlagRollup, AppliedRollup } from './rollup.js';
-import { propagateFlag, propagateStatus } from './rollup.js';
+import { propagateFlag, propagateMove } from './rollup.js';
 import {
   boardWrite,
   relocateFolder,
@@ -127,11 +127,14 @@ function moveUnderLock(board: LoadedBoard, target: AnyNode, input: MoveInput): M
   writeBoardIndex(board, { node, ...(movedTo ? { from: target.dir } : {}) });
 
   // After the write, so a container is never closed on the strength of a change
-  // that failed to land. The board handle is stale by now — `propagateStatus`
-  // is told the new status rather than reading it back.
+  // that failed to land. The board handle is stale by now — `propagateMove`
+  // is told the new status rather than reading it back. A new parent changes
+  // the contents of two containers: the one the issue left and the one it
+  // joined, so both roll up even when the status did not change.
+  const reparented = target.parentId !== node.parentId;
   const rollups =
-    statusChanged && node.kind === 'issue' && input.rollUp !== false
-      ? propagateStatus(board, node, node.status)
+    (statusChanged || reparented) && node.kind === 'issue' && input.rollUp !== false
+      ? propagateMove(board, node, node.status, reparented ? target.parentId : null)
       : [];
 
   // Finishing work can take flags off in two places — this issue, and any

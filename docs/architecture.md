@@ -30,7 +30,7 @@ not optional and has no config of its own — see the invariant below.
 | --- | --- |
 | `model/` | Domain types + pure logic (attribute coercion/validation, dependency-cycle detection). No I/O; every layer may import it. |
 | `config/` | `schema.ts` parses `.lpm/config.yml` into a validated `BoardConfig` (zod); `lookup.ts` answers every question about it. Callers never inspect the raw config shape. |
-| `storage/` | Disk encoding: `paths` (layout constants, slugs, id↔folder-name, and which board a command works on, including the pointer `store:` of a central board and the worktree link `linked_project:`), `worktree` (writes the worktree link, reads and writes the copy record `worktree.json`, and gives each file of a board folder its role in a copy and a merge: `fileRole`), `central` (writes the pointer and `project.json` of a central board; `isCentralBoard`, `samePath`), `frontmatter`, `document` (serialize/write), `comments` (`_comments.md` beside a document), `actions` (`_actions.md` beside an issue: the action definitions, their run state and the run log), `activity` (the timestamped block at the end of a body), `state` (id counters), `local` (`.lpm/local.json`, the git-ignored current user and profile path), `views` (`.lpm/views/*.json`, contents deliberately opaque), `library` (`.lpm/library/<id>.md`, the markdown documents of the board library: the file format, the listing, the revision digest and the `library:` references in bodies; the id rule is `src/shared/library-id.ts`), `templates` (`.lpm/templates/context/*.md`, the layouts a brief is rendered with), `user` (the user folder `~/.light-plan`, or the folder that `LPM_HOME` names: `templates/<name>.yml` and `settings.json`, which belong to one person and to no board), `git` (identity, first-commit date), plus the two that make the folder safe to share: `atomic` (temp-then-rename writes, and the `DocStamp` that says whether a file moved under a reader) and `lock` (`.lpm/lock`, one writer at a time across processes). Knows the layout, not what makes it valid. |
+| `storage/` | Disk encoding: `paths` (layout constants, slugs, id↔folder-name, and which board a command works on, including the pointer `store:` of a central board and the worktree link `linked_project:`), `worktree` (writes the worktree link, reads and writes the copy record `worktree.json`, and gives each file of a board folder its role in a copy and a merge: `fileRole`), `central` (writes the pointer and `project.json` of a central board; `isCentralBoard`, `samePath`), `frontmatter`, `document` (serialize/write), `comments` (`_comments.md` beside a document), `actions` (`_actions.md` beside an issue: the action definitions, their run state and the run log), `activity` (the timestamped block at the end of a body), `state` (id counters), `local` (`.lpm/local.json`, the git-ignored current user and profile path), `views` (`.lpm/views/*.json`, contents deliberately opaque), `library` (`.lpm/library/<id>.md`, the markdown documents of the board library: the file format, the listing, the revision digest and the `library:` references in bodies; the id rule is `src/shared/library-id.ts`), `templates` (`.lpm/templates/context/*.md`, the layouts a brief is rendered with, and `.lpm/templates/review/*.md`, the layouts of a review brief), `user` (the user folder `~/.light-plan`, or the folder that `LPM_HOME` names: `templates/<name>.yml` and `settings.json`, which belong to one person and to no board), `git` (identity, first-commit date), plus the two that make the folder safe to share: `atomic` (temp-then-rename writes, and the `DocStamp` that says whether a file moved under a reader) and `lock` (`.lpm/lock`, one writer at a time across processes). Knows the layout, not what makes it valid. |
 | `board/` | `load.ts` reads every collection into a `LoadedBoard`; `query.ts` navigates it; `registry.ts` answers what the template registry adds (roots, folders, placement); `scope.ts` narrows it to one reader's part of it; `tasks.ts` ranks work and reports roster load; `simulate.ts` runs that ranking forward as one person's whole sequence; `rollup.ts` asks which containers are out of step with the work inside them; `actions.ts` evaluates the trigger of each action and whether a command is approved (all read-only, config-aware). |
 | `gitsync/` | Sharing the board through its own git repository: `run.ts` (the only way git is run — never prompts, always times out), `repo.ts` (repository questions, and committing an exact list of files through a private index), `integrate.ts` (bring fetched work in: fast-forward, lay local work over upstream when the files differ, report a conflict when they are the same), `sync.ts` (fetch, pull, push, and `sharedWrite` — the write transaction), `status.ts`, `hosts.ts` (the hosts setup can talk somebody through). Sits between `board/` and `operations/`; `operations/git-sync.ts` builds the public entry points on it. |
 | `profile/` | The file one developer is handed: `schema.ts` parses it (strictly), `current.ts` finds the one in force and resolves its scope. Types live in `model/profile.ts`, evaluation in `board/scope.ts` — this layer is only the file it arrived in. |
@@ -1118,7 +1118,18 @@ Things to keep true here:
   in `operations/board-template.ts` holds that order. `saveBoardTemplate` writes
   a user template from `.lpm/config.yml`. `boardTemplateText` removes the keys
   that describe one board: `remotes`, `remotes_off`, `git_sync`,
-  `default_period` and `planning`. `lpm init` without `--template` calls
+  `default_period`, `planning` and `board_template`. For a built-in template,
+  `lpm init` writes the key `board_template` (the template name and the
+  light-plan version), before the block of `lpm planning queue`.
+  `lpm board update` (`operations/board-update.ts`) reads the key and brings
+  the later changes of the template to the board: the migrations of
+  `operations/board-migrations.ts` for the config, and the starter layouts
+  whose copy matches a hash in `instructions/starter-history.ts`. It plans the
+  update without writing, then plans again under the lock and writes only
+  when both plans agree. It drafts a new status in each remote through a
+  drafter that the caller passes, because the engine does not import
+  `src/remote/`. `docs/board-updates.md` is the full reference. `lpm init`
+  without `--template` calls
   `defaultBoardTemplate`, which reads the key `default_template` of
   `settings.json` in the user folder and falls back to `scrum`. The user folder
   is `~/.light-plan`, not `~/.lpm`: `findBoardPaths` reads a `.lpm` folder as a
@@ -1652,7 +1663,12 @@ Things to keep true here:
   would leave its dependents blocked for ever. A terminal status on the
   container is still the answer for everything under it, and an edge pointing
   back into the issue's own lineage is dropped rather than honoured — it could
-  only block the work on itself. The blocker is reported as it is *written* (the
+  only block the work on itself. A gated container (`rollup: review`,
+  [reviews.md](reviews.md)) is the exception to "finished when its contents
+  are": `hasOpenWork` answers yes until its own status is terminal, so its
+  dependents wait for the review. The lookup carries this as the optional
+  member `isGated`, and all three adapters (`ranking.ts`, `selectors.ts`,
+  `shared/plans/reading.ts`) implement it. The blocker is reported as it is *written* (the
   feature, not the five stories in it), because that is the document a reader
   opens. Two consequences: `board.dependents` stays the *direct* inverse and is
   not the place to ask what is blocked, and `structureOf` in `ranking.ts` caches
@@ -1745,14 +1761,26 @@ Things to keep true here:
   closed parent with open work in it reopens**, to the first active status when
   one child has begun and to the default status when none has. The roll-up
   never moves a parent back from an active status, because a person can start
-  a container by hand. A stopped child rolls up by its flag
+  a container by hand. A gated type (`rollup: review`) is the one exception:
+  when every child of a gated parent is terminal, the parent moves to the
+  waiting status (the first status with `review: true` that is neither active
+  nor terminal), even from an active status. A gated parent in a review status
+  keeps it while every child is terminal, and reopens to the first active
+  status that is not a review status when a child is open. The claim moves a
+  review to the reviewing status (`review: true` and `active: true`), so the
+  rule stays a function of the current statuses and `check` can apply it.
+  [reviews.md](reviews.md) holds the table. A stopped child rolls up by its flag
   (`src/shared/flag-rollup.ts`), never by a status name. And **the roll-up
   is never queued as a change**: the web applies it to the working copy so the
   canvas is honest before Push, and the engine derives it again on the way in,
   which is the same shape as `wouldCycle` (the client mirrors the rule, it does
-  not own it). Two known edges are deliberately left to `check`: removing a
-  subtree, and reparenting *out* of a container that the move completes — both
-  would need the board reloaded mid-operation, which core operations do not do.
+  not own it). A change of parent rolls up both chains: `moveNode` calls
+  `propagateMove`, which walks up from the new parent and then from the parent
+  the issue left (`rollupsFrom`), with overlays instead of a reload. One known
+  edge is deliberately left to `check`: removing a subtree, which would need
+  the board reloaded mid-operation, which core operations do not do. `retypeNode`
+  does not roll up either, so a parent retyped to a gated type keeps its status
+  until `check --fix`.
 - **Queue exclusion is board config, and `isExcludedFromQueue` is the one
   definition.** The key `queue_excluded` in `.lpm/config.yml` holds a list of
   issue ids. `queueExcludedOf` in `config/lookup.ts` reads it, and
@@ -1850,12 +1878,19 @@ Things to keep true here:
   refuses it on a period or resource type exactly as it refuses `generic` off
   the roster. Both `candidatesFor` and `resourceLoad` go through `workUnits`,
   and so does MCP `list_documents`' `workUnitsOnly` — a second copy of "does
-  this carry work" is the mistake to avoid, and there were four before.
+  this carry work" is the mistake to avoid, and there were four before. A
+  **review** is answered separately, by `isReviewUnit`/`reviewUnits` in the same
+  file over `isReviewUnit` in `src/shared/work-unit.ts`: a gated parent in a
+  review status whose children are all terminal. Only `candidatesFor`,
+  `resumableTasks`, `simulateQueue`, `claimIssue` and `stageOf` read it, and
+  each candidate carries `stage` (`work` or `review`). `workUnits` does not
+  include reviews, so `resourceLoad`, the period effort and the cohesion rule
+  count no effort for a review. [reviews.md](reviews.md).
 - **`templates/` is resolved relative to this file's depth** —
   `operations/init.ts` walks three levels up from `src/core/operations` (and
   `dist/core/operations`). Moving that file breaks `lpm init`.
-  `instructions/instructions.ts` resolves `templates/context/` the same way, and
-  breaks the same way.
+  `instructions/instructions.ts` resolves `templates/context/` and
+  `templates/review/` the same way, and breaks the same way.
 - **`.lpm` is its own git repo** nested inside the project and added to the
   parent's `.gitignore` (deliberately not a submodule).
 - **Which board a command works on is decided in `findBoardPaths`, and nowhere
@@ -1913,7 +1948,10 @@ and eligibility rules in core, not in the command. `lpm planning` is one
 `lpm experimental` is one `setExperimental` call, one
 `installMissingDependencies` call (`cli/experimental-deps.ts`) and a report.
 `lpm upgrade` is one `upgradeLightPlan` call (`cli/self-upgrade.ts`) and a
-report. `lpm experimental` and `lpm upgrade` are the two commands that start
+report. `lpm board update` is one `planBoardUpdate` call, a report, a
+question, and one `applyBoardUpdate` call. It passes `draftRemoteStatus`
+(`remote/board-update.ts`) to both. Without a terminal and without `--yes`,
+it writes nothing and exits with the status 1. `lpm experimental` and `lpm upgrade` are the two commands that start
 `npm`. Both use `installTarget` and `runNpm` from `cli/experimental-deps.ts`.
 The runner is an argument of every function that needs it, so
 `test/experimental.test.ts` and `test/upgrade.test.ts` pass a recorder and no
@@ -2124,6 +2162,15 @@ the parent's `help` string rather than adding an unreachable one.
 - **New built-in template**: a file in `templates/` plus its name in
   `BUILTIN_TEMPLATES` (`operations/board-template.ts`); templates are validated
   by `parseConfigText` at init.
+- **Change to a built-in template**: a `BoardMigration` in
+  `BOARD_MIGRATIONS` (`operations/board-migrations.ts`) for a config change,
+  which copies the nodes of the shipped template with `clone()` and throws
+  `MigrationSkipped` when the board lacks a precondition.
+  `node scripts/starter-history.mjs` for a changed starter layout. A heading
+  `## <version>` in `CHANGELOG.md`. A copy of the previous templates in
+  `test/fixtures/board-update/`, and a case in `test/board-update.test.ts`
+  that updates a board from the old template and compares it with a board
+  from the new one. See `docs/board-updates.md`.
 - **New block in the mapping editor** (for example `attributes`): a field on
   `RemoteMappingDto` and on `RemoteMappingUpdateDto` in
   `src/shared/remote-api.ts`, a read and a `write…` function in

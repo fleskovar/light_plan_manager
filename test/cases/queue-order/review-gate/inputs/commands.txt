@@ -1,0 +1,28 @@
+# The commands that build the board, in order. Each line is a real command:
+# paste it into a terminal, or run the whole file with `bash commands.txt` from
+# a folder that also holds config.yml. The ids in the comments are the ids that
+# the board allocates, because it numbers documents in creation order.
+
+# A new board starts in queue mode, so this case passes no --planning flag.
+lpm init --template config.yml --prefix LP --no-git --no-omni
+
+# The team. RS-1 is a pool of junior developers. Jun (RS-2) covers it.
+# Sam (RS-3) is the senior developer and reviews the features.
+lpm new role -t Juniors
+lpm new person -t Jun --covers RS-1
+lpm new person -t Sam
+
+# Feature LP-1, assigned to Sam. Both of its stories are done, so the
+# roll-up moves LP-1 to "To review" when LP-3 is created.
+lpm new feature -t Checkout --assignee Sam
+lpm new story -t "Cart page" -p LP-1 --assignee Juniors --set priority=high --status done
+lpm new story -t "Payment form" -p LP-1 --assignee Juniors --set priority=high --status done
+
+# Feature LP-4, assigned to Sam. Its two stories are open.
+lpm new feature -t Search --assignee Sam
+lpm new story -t "Search box" -p LP-4 --assignee Juniors --set priority=high
+lpm new story -t "Search results" -p LP-4 --assignee Juniors --set priority=medium
+
+# Feature LP-7, assigned to Sam. Its story LP-8 depends on feature LP-1.
+lpm new feature -t Refunds --assignee Sam
+lpm new story -t "Refund flow" -p LP-7 --assignee Juniors --set priority=high --depends-on LP-1

@@ -14,7 +14,7 @@ import {
   queueSections,
   wouldRelease,
 } from '$features/queue/queue.js';
-import { atomicConfig, board, config, issue, period, resource } from './fixtures.js';
+import { atomicConfig, board, config, gatedConfig, issue, period, resource } from './fixtures.js';
 
 /**
  * A feature with four stories in a chain, plus one nobody is waiting on.
@@ -425,5 +425,37 @@ describe('audienceOptions', () => {
   it('offers no "me" when the current user names nobody on the roster', () => {
     const nodes = board(resource('A', 'person', { title: 'Ann' }));
     expect(audienceOptions(nodes, 'ELSEWHERE').map((option) => option.group)).toEqual(['everyone', 'people']);
+  });
+});
+
+describe('a review gate', () => {
+  /** Feature F waits for review. Story T1 under feature G depends on F. */
+  const gated = (status: string, storyStatus = 'done') =>
+    board(
+      issue('F', 'feature', null, { status }),
+      issue('S1', 'user_story', 'F', { status: 'done' }),
+      issue('S2', 'user_story', 'F', { status: storyStatus }),
+      issue('G', 'feature', null),
+      issue('T1', 'user_story', 'G', { dependsOn: ['F'] }),
+    );
+
+  it('offers a gated parent whose children are all finished', () => {
+    const queue = buildQueue(gated('to_review'), gatedConfig('feature'));
+    expect(ids(queue.ready)).toContain('F');
+  });
+
+  it('shows a claimed review as work in progress', () => {
+    const queue = buildQueue(gated('in_review'), gatedConfig('feature'));
+    expect(ids(queue.active)).toContain('F');
+  });
+
+  it('holds the work that depends on the gated parent until the review closes it', () => {
+    const queue = buildQueue(gated('to_review'), gatedConfig('feature'));
+    expect(ids(queue.blocked)).toContain('T1');
+  });
+
+  it('never offers a gated parent that still has open children', () => {
+    const queue = buildQueue(gated('to_review', 'in_progress'), gatedConfig('feature'));
+    expect([...ids(queue.ready), ...ids(queue.active), ...ids(queue.blocked)]).not.toContain('F');
   });
 });

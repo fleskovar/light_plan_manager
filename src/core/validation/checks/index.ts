@@ -20,6 +20,6 @@ export { checkQueueExcluded } from './queue.js';
 export { checkQuestions } from './questions.js';
 export { checkRemoteScopes } from './remotes.js';
 export { checkResources } from './resources.js';
-export { checkFlagRollup, checkRollup } from './rollup.js';
+export { checkFlagRollup, checkReviews, checkRollup } from './rollup.js';
 export { checkSquads } from './squads.js';
 export { checkTemplates } from './templates.js';

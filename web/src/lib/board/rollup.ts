@@ -21,8 +21,17 @@ export function statusRulesFor(config: ConfigDto): StatusRules {
   return {
     isTerminal: (status) => find(status)?.terminal === true,
     isActive: (status) => find(status)?.active === true,
+    isReview: (status) => find(status)?.review === true,
     terminalStatus: config.statuses.find((status) => status.terminal)?.id ?? null,
-    activeStatus: config.statuses.find((status) => status.active)?.id ?? null,
+    // The same choice as `startStatusId` in the engine: the first active status
+    // that is not a review status, else the first active status.
+    activeStatus:
+      config.statuses.find((status) => status.active && !status.review)?.id ??
+      config.statuses.find((status) => status.active)?.id ??
+      null,
+    reviewWaitStatus:
+      config.statuses.find((status) => status.review && !status.active && !status.terminal)?.id ??
+      null,
     defaultStatus: config.defaultStatus,
   };
 }
@@ -59,6 +68,10 @@ export function applyStatusRollup(
       parentOf: (nodeId) => nodes[nodeId]?.parentId ?? null,
       childIdsOf: (nodeId) => childIdsOf(nodes, nodeId, index),
       statusOf: (nodeId) => statusOf(nodes[nodeId]),
+      isGated: (nodeId) => {
+        const node = nodes[nodeId];
+        return node?.kind === 'issue' && config.types[node.type]?.gated === true;
+      },
     },
     statusRulesFor(config),
   );

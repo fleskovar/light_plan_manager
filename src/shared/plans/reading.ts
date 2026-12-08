@@ -128,6 +128,10 @@ export function blockingLookupOf(view: BoardView): BlockingLookup {
       if (!issue) return false;
       return isWorkUnit(issue, isAtomic, (parent) => issues.get(parent), Boolean(children.get(id)?.length));
     },
+    isGated: (id) => {
+      const issue = issues.get(id);
+      return issue ? view.config.types[issue.type]?.gated === true : false;
+    },
   };
 }
 

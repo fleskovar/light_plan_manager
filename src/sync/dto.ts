@@ -27,6 +27,7 @@ import {
   isActiveStatus,
   isAtomicType,
   isQuestionsType,
+  isGatedType,
   isGenericType,
   isTemplateRoot,
   typesFor,
@@ -89,6 +90,7 @@ function toTypes(config: BoardConfig): Record<string, TypeDto> {
         generic: kind === 'resource' && isGenericType(config, name),
         atomic: kind === 'issue' && isAtomicType(config, name),
         questions: kind === 'issue' && isQuestionsType(config, name),
+        gated: kind === 'issue' && isGatedType(config, name),
       };
     }
   }
@@ -101,6 +103,7 @@ function toStatuses(config: BoardConfig): StatusDto[] {
     label: status.label,
     terminal: status.terminal === true,
     active: isActiveStatus(config, status.id),
+    review: status.review === true,
   }));
 }
 
@@ -237,6 +240,7 @@ export function toQueueSequence(board: LoadedBoard, run: QueueSimulation): Queue
       id: step.issue.id,
       order: step.order,
       started: step.started,
+      stage: step.stage,
     })),
     skipped: run.skipped.map((skip) => ({
       id: skip.issue.id,

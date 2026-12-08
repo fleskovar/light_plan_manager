@@ -101,6 +101,30 @@ export function atomicConfig(...types: string[]): ConfigDto {
   };
 }
 
+/**
+ * The same board with a review gate: these issue types set `rollup: review`,
+ * and the statuses add `to_review` (the waiting status) and an active
+ * `in_review` (the reviewing status). @see docs/reviews.md
+ */
+export function gatedConfig(...types: string[]): ConfigDto {
+  return {
+    ...config,
+    statuses: [
+      { id: 'backlog', label: 'Backlog', terminal: false, active: false },
+      { id: 'in_progress', label: 'In Progress', terminal: false, active: true },
+      { id: 'to_review', label: 'To Review', terminal: false, active: false, review: true },
+      { id: 'in_review', label: 'In Review', terminal: false, active: true, review: true },
+      { id: 'done', label: 'Done', terminal: true, active: false },
+    ],
+    types: Object.fromEntries(
+      Object.entries(config.types).map(([name, def]) => [
+        name,
+        { ...def, gated: types.includes(name) },
+      ]),
+    ),
+  };
+}
+
 export function issue(
   id: string,
   type: string,

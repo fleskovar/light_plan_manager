@@ -1,8 +1,9 @@
-import { isActiveStatus, isTerminalStatus, terminalStatusId } from '../config/lookup.js';
+import { isActiveStatus, isGatedType, isTerminalStatus, terminalStatusId } from '../config/lookup.js';
 import { BoardError } from '../errors.js';
 import type { Issue, Period, Resource } from '../model/types.js';
 import type { LoadedBoard } from './load.js';
-import { workUnits } from './query.js';
+import { reviewUnits, workUnits } from './query.js';
+import { rollupsFor } from './rollup.js';
 import { inScope } from './scope.js';
 import type { TaskCandidate, TaskOptions, TaskRoute } from './tasks.js';
 import {
@@ -107,7 +108,9 @@ export interface SimulationStep {
    * blocked forever.
    */
   started: boolean;
-  /** Effort declared on this issue, or null when none is recorded. */
+  /** `review` for a gated parent offered for review, else `work`. */
+  stage: 'work' | 'review';
+  /** Effort declared on this issue, or null when none is recorded. Zero for a review. */
   effort: number | null;
   /** Effort of every step so far including this one; null on a board with none. */
   cumulative: number | null;
@@ -162,20 +165,35 @@ export interface SimulateOptions extends TaskOptions {
 /**
  * The board as it would be with `issue` finished.
  *
- * A shallow overlay: only the status of one issue changes, so every index that
- * does not depend on status (`dependents`, `resourcesById`, the trees) is shared
- * rather than rebuilt. The trees are the one thing left holding a stale status,
- * and nothing that ranks work reads them.
+ * A shallow overlay: only statuses change, so every index that does not depend
+ * on status (`dependents`, `resourcesById`, the trees) is shared rather than
+ * rebuilt. The trees are the one thing left holding a stale status, and nothing
+ * that ranks work reads them.
+ *
+ * On a board that declares a gated type (`rollup: review`), the status roll-up
+ * is applied to the overlay as well. Without it, the last story of a gated
+ * feature would never put the feature in review, and the run could never offer
+ * the review. A board without a gated type skips the roll-up, so its sequence
+ * is the same as before gates existed. @see docs/reviews.md
  */
 function withFinished(board: LoadedBoard, issue: Issue, status: string): LoadedBoard {
-  const finished: Issue = { ...issue, status };
+  const changed = new Map<string, string>([[issue.id, status]]);
+  if (hasGatedType(board)) {
+    for (const rollup of rollupsFor(board, issue, status)) changed.set(rollup.issue.id, rollup.to);
+  }
   const byId = new Map(board.byId);
-  byId.set(issue.id, finished);
-  return {
-    ...board,
-    issues: board.issues.map((other) => (other.id === issue.id ? finished : other)),
-    byId,
-  };
+  const issues = board.issues.map((other) => {
+    const next = changed.get(other.id);
+    if (next === undefined) return other;
+    const moved: Issue = { ...other, status: next };
+    byId.set(other.id, moved);
+    return moved;
+  });
+  return { ...board, issues, byId };
+}
+
+function hasGatedType(board: LoadedBoard): boolean {
+  return Object.keys(board.config.issue_types).some((type) => isGatedType(board.config, type));
 }
 
 /** Work that had `issue` as its last unfinished blocker. */
@@ -247,7 +265,9 @@ export function simulateQueue(
   let total = 0;
 
   const take = (candidate: TaskCandidate, started: boolean): void => {
-    const effort = effortOf(state, candidate.issue);
+    // A review costs no effort: the effort of a feature estimates its stories,
+    // which the run already counted. @see docs/reviews.md
+    const effort = candidate.stage === 'review' ? 0 : effortOf(state, candidate.issue);
     if (effort !== null) total += effort;
     const next = withFinished(state, candidate.issue, done);
     steps.push({
@@ -257,6 +277,7 @@ export function simulateQueue(
       pool: candidate.pool,
       period: candidate.period,
       started,
+      stage: candidate.stage,
       effort,
       cumulative: measuresEffort ? total : null,
       unblocked: unblockedBy(state, next, candidate.issue),
@@ -293,7 +314,7 @@ export function simulateQueue(
   }
 
   const taken = new Set(steps.map((step) => step.issue.id));
-  const skipped = workUnits(state)
+  const skipped = [...workUnits(state), ...reviewUnits(state)]
     .filter((issue) => !taken.has(issue.id))
     .filter((issue) => !isTerminalStatus(state.config, issue.status))
     .map((issue) => classify(state, issue, resource, options));

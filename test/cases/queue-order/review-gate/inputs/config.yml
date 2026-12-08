@@ -1,0 +1,69 @@
+# The board this case is solved against. It is the config of ../queue-mode/
+# with a review gate on features: two review statuses, and the key
+# `rollup: review` on the type `feature`. See docs/reviews.md.
+version: 1
+
+key_prefix: LP
+
+statuses:
+  - id: todo
+    label: To do
+  - id: doing
+    label: Doing
+    active: true
+  # The waiting status: neither active nor terminal, so the queue offers it.
+  - id: to_review
+    label: To review
+    review: true
+  # The reviewing status: a claimed review moves here.
+  - id: in_review
+    label: In review
+    active: true
+    review: true
+  - id: done
+    label: Done
+    terminal: true
+
+default_status: todo
+
+hierarchy:
+  - feature
+  - story
+
+issue_types:
+  feature:
+    label: Feature
+    # When every story of a feature is done, the feature waits for review.
+    rollup: review
+  story:
+    label: Story
+    attributes:
+      priority:
+        type: enum
+        values: [high, medium, low]
+
+# The queue ranks a story by the position of its priority in the list above.
+priority_attribute: priority
+
+period_prefix: SP
+
+period_hierarchy:
+  - sprint
+
+period_types:
+  sprint:
+    label: Sprint
+
+resource_prefix: RS
+
+resource_hierarchy:
+  - [person, role]
+
+resource_types:
+  person:
+    label: Person
+  # A role is a pool: work assigned to it is offered to every person who
+  # covers it.
+  role:
+    label: Role
+    generic: true

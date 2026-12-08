@@ -94,7 +94,7 @@ describe('saving a board config as a template', () => {
   });
 
   it('gives back the shipped template when the board changed nothing', () => {
-    const paths = makeBoard('scrum', 'LP', { omni: true, planning: 'queue' });
+    const paths = makeBoard('scrum', 'LP', { omni: true, planning: 'queue', gates: true });
     saveBoardTemplate(paths, 'copy');
 
     const shipped = readFileSync(builtinTemplatePath('scrum'), 'utf8');

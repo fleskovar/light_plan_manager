@@ -1130,7 +1130,7 @@ lpm remote connect jsonfile [--file <path>] [--scope LP-10] [--name demo]
 | The remote refuses to open, naming `TODO:` lines | A provider that states no conventional vocabulary left the decision open. None of the shipped four does this for a shipped template. | Answer each one in `.lpm/config.yml`. |
 | `lpm remote setup` says a name is "not there" | The drafted convention is not a word this project has. | Copy one of the names it lists into `.lpm/config.yml`, then run setup again. |
 | `lpm check` warns that one remote state serves two board statuses | Your board has more columns than the platform has states — the ordinary Jira case. | Nothing, unless you need remote status changes to come back for those two; then give them distinct remote states. |
-| The remote refuses to open: "not every board status is mapped" | A status has no remote counterpart, so it could be mirrored in neither direction. | Add it to `mapping.statuses`. |
+| The remote refuses to open: "not every board status is mapped" | A status has no remote counterpart, so it could be mirrored in neither direction. A board that turns on a review gate adds a status, for example `to_review` ([reviews.md](reviews.md)). | Add it to `mapping.statuses`. |
 | The remote refuses to open: "the board uses periods but no period level is mapped" | A provider with a native container and no `mapping.periods`. | Set `periods: { container: <period type> }`. |
 | The plan is the whole board | `--scope` typo, or no scope at all. | Read `lpm remote push --dry-run`; fix `scope:`. |
 | The push stops: "more than the threshold" | The plan creates or closes more than `write_threshold` (25). | Re-read the dry run; `--yes` if it is genuinely intended. |

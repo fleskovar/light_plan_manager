@@ -2,15 +2,18 @@ import { excludedIdsOf, owningSquad, plansWithPeriods, routeWork, type WorkRoute
 import type { ConfigDto, IssueDto, NodeDto, PeriodDto, ResourceDto, StatusDto } from '$shared';
 import {
   blockersOf,
+  childrenOf,
   cohesionOrder,
   dependentsIndex,
   idSerial,
   isActive,
   isTerminal,
   issueEffort,
+  nodesOfKind,
   priorityRank,
   statusRank,
   subtreeIds,
+  reviewUnitsOf,
   workUnitsOf,
 } from '$lib/board/selectors.js';
 import type { WorkingNodes } from '$lib/board/working.js';
@@ -228,13 +231,34 @@ export function buildQueue(
 ): QueueBoard {
   const needle = options.search?.trim().toLowerCase() ?? '';
   const dependents = dependentsIndex(nodes, index);
-  const units = workUnitsOf(nodes, config, index);
+  const work = workUnitsOf(nodes, config, index);
+  const sequence = options.sequence ?? null;
+  // The queue offers a review unit beside the work units. A gated parent whose
+  // children are still open gets a card only when the engine's sequence
+  // numbers its future review: it waits in "Waiting" on those children, so the
+  // numbered cards stay the lines that `lpm queue simulate` prints.
+  // @see docs/reviews.md
+  const pendingReviews = new Map<string, IssueDto[]>();
+  if (sequence) {
+    for (const issue of nodesOfKind(nodes, 'issue')) {
+      if (!sequence.has(issue.id) || config.types[issue.type]?.gated !== true) continue;
+      if (isTerminal(config, issue)) continue;
+      const open = childrenOf(nodes, issue.id, index).filter(
+        (child): child is IssueDto => child.kind === 'issue' && !isTerminal(config, child),
+      );
+      if (open.length) pendingReviews.set(issue.id, open);
+    }
+  }
+  const units = [
+    ...work,
+    ...reviewUnitsOf(nodes, config, index),
+    ...[...pendingReviews.keys()].map((id) => nodes[id] as IssueDto),
+  ];
   const focus = resourceNamed(nodes, options.resourceId);
   // A board planning by queue reads no period at all: nothing is parked and no
   // squad owns a sprint, exactly as `scheduleOf` has it in the engine.
   const periods = plansWithPeriods(config);
   const routing = focus ? routingFor(nodes, focus, periods) : null;
-  const sequence = options.sequence ?? null;
   const under = options.under && nodes[options.under]?.kind === 'issue' ? options.under : null;
   const excluded = new Set(excludedIdsOf(config));
   // The engine leaves an excluded issue out of `candidatesFor`, so the queue
@@ -248,7 +272,7 @@ export function buildQueue(
     const pool = route === 'pool' ? (nodes[issue.assignee ?? ''] as ResourceDto) : null;
     return {
       issue,
-      blockedBy: blockersOf(nodes, config, issue, index),
+      blockedBy: [...blockersOf(nodes, config, issue, index), ...(pendingReviews.get(issue.id) ?? [])],
       unblocks: (dependents[issue.id] ?? []).length,
       effort: issueEffort(config, issue),
       lineage: lineageOf(nodes, issue),
@@ -342,7 +366,8 @@ export function buildQueue(
       .slice(0, options.doneLimit ?? DONE_LIMIT),
     total: units.length,
     forResource: focus,
-    workload: focus && routing ? workloadOf(units, config, focus, routing) : null,
+    // A review adds no effort: the effort of a parent estimates its children.
+    workload: focus && routing ? workloadOf(work, config, focus, routing) : null,
   };
 }
 

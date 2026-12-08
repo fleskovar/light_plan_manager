@@ -2,13 +2,17 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { LoadedBoard } from '../board/load.js';
-import { findIssue } from '../board/query.js';
+import { findIssue, isReviewUnit } from '../board/query.js';
+import { isGatedType } from '../config/lookup.js';
 import { BoardError } from '../errors.js';
 import type { BoardConfig, Issue } from '../model/types.js';
 import type { BoardPaths } from '../storage/paths.js';
 import { displayPath } from '../storage/paths.js';
+import type { TemplateFolder } from '../storage/templates.js';
 import {
+  CONTEXT_DIR,
   DEFAULT_TEMPLATE,
+  REVIEW_DIR,
   contextTemplatePath,
   listContextTemplates,
   readContextTemplate,
@@ -16,7 +20,7 @@ import {
 } from '../storage/templates.js';
 import type { TemplateFinding } from './analyze.js';
 import { analyzeTemplate } from './analyze.js';
-import { BUILTIN_CONTEXT_TEMPLATE } from './builtin.js';
+import { BUILTIN_CONTEXT_TEMPLATE, BUILTIN_REVIEW_TEMPLATE } from './builtin.js';
 import type { ContextOptions } from './context.js';
 import { buildContext } from './context.js';
 import { renderTemplate } from './template.js';
@@ -42,6 +46,7 @@ export interface TemplateSource {
 }
 
 export interface InstructionsOptions extends ContextOptions {
+  // `stage` (from ContextOptions) overrides the stage that `stageOf` derives.
   /**
    * Override the layout: a template name in `.lpm/templates/context`, or a path
    * to a markdown file anywhere.
@@ -57,6 +62,11 @@ export interface InstructionsOptions extends ContextOptions {
 
 export interface Instructions {
   issue: Issue;
+  /**
+   * `review` when the issue is a gated parent offered for review, else `work`.
+   * It decides which folder the layout comes from. @see docs/reviews.md
+   */
+  stage: 'work' | 'review';
   source: TemplateSource;
   text: string;
   /** Everything the template asked for that the board could not answer. */
@@ -68,12 +78,16 @@ export interface Instructions {
 // Three levels up from src/core/instructions (and dist/core/instructions) is
 // the package root, where the starter templates ship. Keep in step with this
 // file's depth, exactly like `operations/init.ts` and `agent/assets.ts`.
-const STARTER_DIR = fileURLToPath(new URL('../../../templates/context/', import.meta.url));
+const STARTER_ROOT = fileURLToPath(new URL('../../../templates/', import.meta.url));
+
+function starterDir(folder: TemplateFolder): string {
+  return path.join(STARTER_ROOT, folder);
+}
 
 /** Starter templates the package ships, by name. */
-export function starterTemplateNames(): string[] {
+export function starterTemplateNames(folder: TemplateFolder = CONTEXT_DIR): string[] {
   try {
-    return readdirSync(STARTER_DIR)
+    return readdirSync(starterDir(folder))
       .filter((name) => name.endsWith('.md'))
       .map((name) => name.slice(0, -'.md'.length))
       .sort();
@@ -82,9 +96,9 @@ export function starterTemplateNames(): string[] {
   }
 }
 
-export function readStarterTemplate(name: string): string | null {
+export function readStarterTemplate(name: string, folder: TemplateFolder = CONTEXT_DIR): string | null {
   try {
-    return readFileSync(path.join(STARTER_DIR, `${name}.md`), 'utf8');
+    return readFileSync(path.join(starterDir(folder), `${name}.md`), 'utf8');
   } catch {
     return null;
   }
@@ -93,6 +107,10 @@ export function readStarterTemplate(name: string): string | null {
 /**
  * Write the starter templates a board's config can actually use: one per
  * declared issue type that has a starter, plus `default.md` for the rest.
+ *
+ * A board with a gated type (`rollup: review`) also gets the review starters in
+ * `.lpm/templates/review/`: `default.md` and one per gated type that has a
+ * starter. They are reported as `review/<name>`.
  *
  * Nothing is overwritten without `force` — a layout somebody has edited is
  * worth more than the starter it grew from. Returns what it wrote and what it
@@ -103,30 +121,50 @@ export function installContextTemplates(
   config: BoardConfig,
   options: { force?: boolean } = {},
 ): { written: string[]; skipped: string[] } {
-  const available = new Set(starterTemplateNames());
-  const wanted = [
-    DEFAULT_TEMPLATE,
-    ...Object.keys(config.issue_types).filter((type) => available.has(type)),
-  ].filter((name) => available.has(name));
-
   const written: string[] = [];
   const skipped: string[] = [];
-  for (const name of wanted) {
-    const text = readStarterTemplate(name);
+  for (const { folder, name } of starterFilesFor(config)) {
+    const text = readStarterTemplate(name, folder);
     if (text === null) continue;
-    if (writeContextTemplate(paths, name, text, options.force)) written.push(name);
-    else skipped.push(name);
+    const label = folder === CONTEXT_DIR ? name : `${folder}/${name}`;
+    if (writeContextTemplate(paths, name, text, options.force, folder)) written.push(label);
+    else skipped.push(label);
   }
   return { written, skipped };
 }
 
-function fromBoard(paths: BoardPaths, name: string): TemplateSource | null {
-  const text = readContextTemplate(paths, name);
+/**
+ * The starter layouts that a board with `config` gets: `default` and one for
+ * each issue type in `context/`, and, when an issue type sets
+ * `rollup: review`, `default` and one for each gated type in `review/`. Only
+ * the names that the package ships a starter for. `installContextTemplates`
+ * and `lpm board update` read this list.
+ */
+export function starterFilesFor(config: BoardConfig): Array<{ folder: TemplateFolder; name: string }> {
+  const files: Array<{ folder: TemplateFolder; name: string }> = [];
+  const add = (folder: TemplateFolder, types: string[]): void => {
+    const available = new Set(starterTemplateNames(folder));
+    for (const name of [DEFAULT_TEMPLATE, ...types]) {
+      if (available.has(name)) files.push({ folder, name });
+    }
+  };
+  add(CONTEXT_DIR, Object.keys(config.issue_types));
+  const gated = Object.keys(config.issue_types).filter((type) => isGatedType(config, type));
+  if (gated.length) add(REVIEW_DIR, gated);
+  return files;
+}
+
+function fromBoard(
+  paths: BoardPaths,
+  name: string,
+  folder: TemplateFolder = CONTEXT_DIR,
+): TemplateSource | null {
+  const text = readContextTemplate(paths, name, folder);
   if (text === null) return null;
   return {
     kind: 'board',
-    name,
-    path: displayPath(paths, contextTemplatePath(paths, name)),
+    name: folder === CONTEXT_DIR ? name : `${folder}/${name}`,
+    path: displayPath(paths, contextTemplatePath(paths, name, folder)),
     text,
   };
 }
@@ -146,14 +184,22 @@ function fromFile(file: string): TemplateSource | null {
  * then the board's `default`, then the built-in one. An override is taken as a
  * template name first and as a path second, so `--template user_story` means
  * the board's, not a file that happens to be called that.
+ *
+ * A review brief (`stage: 'review'`) reads `.lpm/templates/review/` instead of
+ * `.lpm/templates/context/`, and falls back to the built-in review layout. An
+ * override names a layout in the review folder first, then in the context
+ * folder. @see docs/reviews.md
  */
 export function resolveContextTemplate(
   paths: BoardPaths,
   type: string,
   override?: string,
+  stage: 'work' | 'review' = 'work',
 ): TemplateSource {
   if (override) {
-    const named = fromBoard(paths, override.replace(/\.md$/, ''));
+    const name = override.replace(/\.md$/, '');
+    const named =
+      (stage === 'review' ? fromBoard(paths, name, REVIEW_DIR) : null) ?? fromBoard(paths, name);
     if (named) return named;
     const file = fromFile(override);
     if (file) return file;
@@ -167,6 +213,18 @@ export function resolveContextTemplate(
     ]);
   }
 
+  if (stage === 'review') {
+    return (
+      (type ? fromBoard(paths, type, REVIEW_DIR) : null) ??
+      fromBoard(paths, DEFAULT_TEMPLATE, REVIEW_DIR) ?? {
+        kind: 'builtin',
+        name: 'built-in review',
+        path: null,
+        text: BUILTIN_REVIEW_TEMPLATE,
+      }
+    );
+  }
+
   return (
     (type ? fromBoard(paths, type) : null) ??
     fromBoard(paths, DEFAULT_TEMPLATE) ?? {
@@ -176,6 +234,15 @@ export function resolveContextTemplate(
       text: BUILTIN_CONTEXT_TEMPLATE,
     }
   );
+}
+
+/**
+ * Which brief an issue gets: `review` for a gated parent offered for review, or
+ * claimed for one, else `work`. The resolver decides it, so the CLI, MCP and
+ * `lpm queue agent` hand out the same brief.
+ */
+export function stageOf(board: LoadedBoard, issue: Issue): 'work' | 'review' {
+  return isReviewUnit(board, issue) ? 'review' : 'work';
 }
 
 /** Resolve an issue by id, case-insensitively, or say so usefully. */
@@ -195,13 +262,14 @@ export function buildInstructions(
   issue: Issue,
   options: InstructionsOptions = {},
 ): Instructions {
-  const source = resolveContextTemplate(board.paths, issue.type, options.template);
-  const context = buildContext(board, issue, options);
+  const stage = options.stage ?? stageOf(board, issue);
+  const source = resolveContextTemplate(board.paths, issue.type, options.template, stage);
+  const context = buildContext(board, issue, { ...options, stage });
   const { text, warnings, findings } = renderTemplate(source.text, context, {
-    name: source.path ?? 'the built-in template',
+    name: source.path ?? `the ${source.name} template`,
     allowUnsafe: options.allowUnsafe,
   });
-  return { issue, source, text, warnings, findings };
+  return { issue, stage, source, text, warnings, findings };
 }
 
 /** One template's safety report, without rendering anything. */
@@ -224,29 +292,35 @@ export function auditContextTemplates(board: LoadedBoard): TemplateAudit[] {
   const audits: TemplateAudit[] = [];
   const seen = new Set<string>();
 
-  for (const type of types) {
-    const source = resolveContextTemplate(board.paths, type);
-    const key = source.path ?? 'builtin';
-    if (seen.has(key)) continue;
+  const audit = (source: TemplateSource, key: string): void => {
+    if (seen.has(key)) return;
     seen.add(key);
     try {
       audits.push({ source, findings: analyzeTemplate(source.text).findings, error: null });
     } catch (error) {
       audits.push({ source, findings: [], error: (error as Error).message });
     }
+  };
+
+  for (const type of types) {
+    const source = resolveContextTemplate(board.paths, type);
+    audit(source, source.path ?? 'builtin');
+  }
+  // The review layouts a gated type resolves to, the built-in one included.
+  for (const type of types.filter((name) => isGatedType(board.config, name))) {
+    const source = resolveContextTemplate(board.paths, type, undefined, 'review');
+    audit(source, source.path ?? 'builtin-review');
   }
 
   // Templates no type resolves to are still on disk and still reachable with
   // --template, so a report that skipped them would be telling half the story.
   for (const name of listContextTemplates(board.paths)) {
     const source = resolveContextTemplate(board.paths, '', name);
-    if (seen.has(source.path ?? name)) continue;
-    seen.add(source.path ?? name);
-    try {
-      audits.push({ source, findings: analyzeTemplate(source.text).findings, error: null });
-    } catch (error) {
-      audits.push({ source, findings: [], error: (error as Error).message });
-    }
+    audit(source, source.path ?? name);
+  }
+  for (const name of listContextTemplates(board.paths, REVIEW_DIR)) {
+    const source = fromBoard(board.paths, name, REVIEW_DIR);
+    if (source) audit(source, source.path ?? `${REVIEW_DIR}/${name}`);
   }
 
   return audits;

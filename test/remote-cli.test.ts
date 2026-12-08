@@ -61,6 +61,7 @@ remotes:
         backlog: Backlog
         ready: Ready
         in_progress: In Progress
+        to_review: To Review
         in_review: In Review
         done: { remote: [Done], push: Done, closed: true }
       attributes:
@@ -121,6 +122,7 @@ remotes:
         backlog: To Do
         ready: To Do
         in_progress: In Progress
+        to_review: To Do
         in_review: In Progress
         done: { remote: Done, closed: true }
       periods:
@@ -140,6 +142,7 @@ remotes:
         backlog: Backlog
         ready: Todo
         in_progress: In Progress
+        to_review: Todo
         in_review: In Review
         done: { remote: Done, closed: true }
       periods:
@@ -159,6 +162,7 @@ remotes:
         backlog: Backlog
         ready: Ready
         in_progress: In Progress
+        to_review: To Review
         in_review: In Review
         done: { remote: Done, closed: true }
 `;

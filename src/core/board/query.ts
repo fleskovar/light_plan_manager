@@ -1,10 +1,17 @@
 import path from 'node:path';
-import { isAtomicType, isGenericType, isTerminalStatus } from '../config/lookup.js';
+import {
+  isAtomicType,
+  isGatedType,
+  isGenericType,
+  isReviewStatus,
+  isTerminalStatus,
+} from '../config/lookup.js';
 import type { AnyNode, BaseNode, Issue, NodeKind, Period, Resource, Squad, Template } from '../model/types.js';
 import { slugify } from '../storage/paths.js';
 import { periodHoldsDate, periodStance as sharedPeriodStance } from '../../shared/period-stance.js';
 import type { PeriodNode, PeriodStance } from '../../shared/period-stance.js';
 import {
+  isReviewUnit as sharedIsReviewUnit,
   isWorkUnit as sharedIsWorkUnit,
   workUnits as sharedWorkUnits,
 } from '../../shared/work-unit.js';
@@ -230,6 +237,44 @@ export function workUnits(board: LoadedBoard): Issue[] {
   );
   const ids = new Set(sharedResult.map((node) => node.id));
   return board.issues.filter((issue) => ids.has(issue.id));
+}
+
+/**
+ * True when the board offers this issue as a review: a gated parent in a review
+ * status whose children are all terminal.
+ *
+ * @see src/shared/work-unit.ts (`isReviewUnit`) for the rule, and docs/reviews.md.
+ */
+export function isReviewUnit(board: LoadedBoard, issue: Issue): boolean {
+  const { config } = board;
+  if (!isGatedType(config, issue.type) || !isReviewStatus(config, issue.status)) return false;
+  const children = board.issues.filter((other) => other.parentId === issue.id);
+  return sharedIsReviewUnit(
+    true,
+    true,
+    children.map((child) => child.status),
+    (status) => isTerminalStatus(config, status),
+  );
+}
+
+/** Every issue the board would offer as a review, in board order. */
+export function reviewUnits(board: LoadedBoard): Issue[] {
+  const { config } = board;
+  const children = new Map<string, string[]>();
+  for (const issue of board.issues) {
+    if (!issue.parentId) continue;
+    const list = children.get(issue.parentId);
+    if (list) list.push(issue.status);
+    else children.set(issue.parentId, [issue.status]);
+  }
+  return board.issues.filter((issue) =>
+    sharedIsReviewUnit(
+      isGatedType(config, issue.type),
+      isReviewStatus(config, issue.status),
+      children.get(issue.id) ?? [],
+      (status) => isTerminalStatus(config, status),
+    ),
+  );
 }
 
 /** A period and its ancestors, outermost first (e.g. increment, then sprint). */

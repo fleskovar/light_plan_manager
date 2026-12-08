@@ -138,6 +138,19 @@ Notes that matter in practice:
 - **`types` uses the board's own type names** (`user_story`, `bug`, …), the ones
   `lpm check` and `board_overview` speak. They come from your
   `.lpm/config.yml`, so they differ per board.
+- **`types` can split the review gate from the work.** On a board where
+  `feature` and `epic` set `rollup: review` ([reviews.md](reviews.md)), a
+  profile with `types: [feature, epic]` is offered only reviews, and a profile
+  with `types: [user_story, bug]` only work. The queue offers a review to the
+  assignee of the feature, so the profile narrows what the assignment already
+  routes. This example profile belongs to a senior developer:
+
+  ```yaml
+  # senior.yml
+  user: Senior
+  scope:
+    types: [feature, epic]
+  ```
 - **Combining keys is an AND.** `under: [LP-2]` with `types: [bug]` offers bugs
   under LP-2 and nothing else.
 

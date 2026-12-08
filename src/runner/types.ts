@@ -34,6 +34,11 @@ export interface RunRequest {
   issue: Issue;
   /** The rendered working brief — `lpm instructions` for this issue. */
   brief: string;
+  /**
+   * `review` when the issue is a gated parent offered for review, else `work`.
+   * The runner tells the agent the two outcomes of a review. Absent means `work`.
+   */
+  stage?: 'work' | 'review';
   /** Where the agent works: the project root, where the code lives. */
   cwd: string;
   /** Where to report what the agent is doing, live. Optional: nothing depends on it. */

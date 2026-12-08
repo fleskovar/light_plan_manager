@@ -368,8 +368,11 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
         type: brief.issue.type,
         title: brief.issue.title,
         status: brief.issue.status,
+        // `review`: the issue is a gated parent whose work is finished, and the
+        // brief asks you to review that work. @see docs/reviews.md
+        stage: brief.stage,
         // Where the layout came from, so an agent can say which brief it read.
-        template: brief.source.path ?? 'built-in',
+        template: brief.source.path ?? brief.source.name,
         instructions: brief.text,
         // Sections the template asked for that this board could not fill in.
         // Usually a template naming a type or attribute this board lacks.

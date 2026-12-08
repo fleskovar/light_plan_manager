@@ -21,6 +21,11 @@
  *     terminal status on the container itself as the answer for everything
  *     under it — closing one is a statement about its contents.
  *
+ * A gated container (`rollup: review`, docs/reviews.md) is the exception to the
+ * second rule. It stays open until its own status is terminal, because a
+ * reviewer closes it after the work inside it is done. Its dependents therefore
+ * wait for the review, not only for the work.
+ *
  * `blockerIds` answers "why can I not start this now"; `upstreamWork` answers
  * the longer question behind it — everything that has to happen first, to the
  * end of the graph — from those same two rules, so the picture the canvas draws
@@ -49,6 +54,11 @@ export interface BlockingLookup {
    * @see src/shared/work-unit.ts — the single definition of that.
    */
   isWorkUnit(id: string): boolean;
+  /**
+   * True when the type of this issue has `rollup: review`. Such a container is
+   * open until its own status is terminal. Absent means no issue is gated.
+   */
+  isGated?(id: string): boolean;
 }
 
 /** An issue and everything above it, nearest first. Cycle-safe. */
@@ -102,6 +112,8 @@ export function effectiveDependencies(id: string, lookup: BlockingLookup): strin
  */
 export function hasOpenWork(id: string, lookup: BlockingLookup): boolean {
   if (!lookup.exists(id) || lookup.isTerminal(id)) return false;
+  // A gated container waits for its review, so only its own end state closes it.
+  if (lookup.isGated?.(id)) return true;
   const children = lookup.childIdsOf(id);
   if (!children.length || lookup.isWorkUnit(id)) return true;
   return children.some((child) => hasOpenWork(child, lookup));
@@ -127,7 +139,9 @@ export function blockerIds(id: string, lookup: BlockingLookup): string[] {
  * unit answers for itself — an atomic story with three sub-tasks is one job,
  * not three.
  *
- * Empty means there is nothing left to do in there.
+ * Empty means there is nothing left to do in there. A gated container whose
+ * contents are finished answers with itself, because its review is the work
+ * that is left.
  */
 export function openWorkUnits(id: string, lookup: BlockingLookup): string[] {
   if (!lookup.exists(id) || lookup.isTerminal(id)) return [];
@@ -143,6 +157,7 @@ export function openWorkUnits(id: string, lookup: BlockingLookup): string[] {
       found.push(unit);
     }
   }
+  if (!found.length && lookup.isGated?.(id)) return [id];
   return found;
 }
 

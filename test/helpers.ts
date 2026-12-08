@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import YAML, { YAMLMap, YAMLSeq } from 'yaml';
 import type { BoardPaths, LoadedBoard, PlanningMode } from '../src/core/index.js';
 import { ISSUE_FILE, boardPathsAt, ensureLocalIgnored, initBoard, loadBoard } from '../src/core/index.js';
 
@@ -19,11 +20,11 @@ const created: string[] = [];
 export function makeBoard(
   template = 'scrum',
   prefix = 'LP',
-  options: { omni?: boolean; planning?: PlanningMode } = {},
+  options: { omni?: boolean; planning?: PlanningMode; gates?: boolean } = {},
 ): BoardPaths {
   const root = mkdtempSync(path.join(os.tmpdir(), 'lpm-test-'));
   created.push(root);
-  return initBoard({
+  const paths = initBoard({
     root,
     template,
     prefix,
@@ -32,6 +33,63 @@ export function makeBoard(
     planning: options.planning ?? 'periods',
     today: '2026-08-10',
   }).paths;
+  if (!options.gates) removeGates(paths);
+  return paths;
+}
+
+/**
+ * Remove the review gate that a template ships: every key `rollup`, every
+ * waiting status, and the key `review` on the remaining statuses. Works on the
+ * text and drops only those lines, so comments and formatting stay as the
+ * template wrote them.
+ *
+ * `makeBoard` calls this unless a test passes `{ gates: true }`. Most tests
+ * check something else than the gate and expect a parent to close when its
+ * children close. `test/review-gate.test.ts` covers the gate.
+ * @see docs/reviews.md
+ */
+export function removeGates(paths: BoardPaths): void {
+  const text = readFileSync(paths.configPath, 'utf8');
+  // Each line keeps its own line ending, so the lines that stay are not changed.
+  const lines = text.split(/(?<=\n)/);
+  const bare = (line: string): string => line.replace(/\r?\n$/, '');
+  const isReview = (line: string): boolean => /^\s+review: true\s*(#.*)?$/.test(bare(line));
+  const isActive = (line: string): boolean => /^\s+active: true\s*(#.*)?$/.test(bare(line));
+  const isRollup = (line: string): boolean => /^\s+rollup: (review|close)\s*(#.*)?$/.test(bare(line));
+  const out: string[] = [];
+  let inStatuses = false;
+  let item: string[] | null = null;
+  const flush = (): void => {
+    if (!item) return;
+    const waiting = item.some(isReview) && !item.some(isActive);
+    if (!waiting) out.push(...item);
+    item = null;
+  };
+  for (const line of lines) {
+    const plain = bare(line);
+    if (/^statuses:/.test(plain)) {
+      inStatuses = true;
+      out.push(line);
+      continue;
+    }
+    if (inStatuses) {
+      if (/^  - /.test(plain)) {
+        flush();
+        item = [line];
+        continue;
+      }
+      if (item && /^\s{4,}\S/.test(plain)) {
+        item.push(line);
+        continue;
+      }
+      flush();
+      if (/^\S/.test(plain)) inStatuses = false;
+    }
+    out.push(line);
+  }
+  flush();
+  const next = out.filter((line) => !isReview(line) && !isRollup(line)).join('');
+  if (next !== text) writeFileSync(paths.configPath, next, 'utf8');
 }
 
 /** A board whose documents live in a central store, and the project that points at it. */
@@ -113,4 +171,29 @@ export function boardPath(paths: BoardPaths, ...segments: string[]): string {
  */
 export function lpmArgs(entry: { command: string; args: string[] }): string[] {
   return entry.command === 'lpm' ? entry.args : entry.args.slice(1);
+}
+
+/**
+ * Set the key `rollup` of these issue types in `.lpm/config.yml`.
+ *
+ * With `review`, the helper also makes sure the board declares the two review
+ * statuses: `to_review` (the waiting status) before `in_review`, and
+ * `in_review` with `review: true`. A test states its gate this way, so it does
+ * not depend on what a template ships. @see docs/reviews.md
+ */
+export function setRollup(paths: BoardPaths, types: string[], mode: 'close' | 'review'): void {
+  const doc = YAML.parseDocument(readFileSync(paths.configPath, 'utf8'));
+  for (const type of types) doc.setIn(['issue_types', type, 'rollup'], mode);
+  if (mode === 'review') {
+    const statuses = doc.get('statuses') as YAMLSeq<YAMLMap>;
+    const ids = statuses.items.map((item) => String(item.get('id')));
+    const working = ids.indexOf('in_review');
+    if (working < 0) throw new Error('setRollup expects a board with an in_review status');
+    statuses.items[working]!.set('review', true);
+    if (!ids.includes('to_review')) {
+      const waiting = doc.createNode({ id: 'to_review', label: 'To review', review: true }) as YAMLMap;
+      statuses.items.splice(working, 0, waiting);
+    }
+  }
+  writeFileSync(paths.configPath, doc.toString(), 'utf8');
 }

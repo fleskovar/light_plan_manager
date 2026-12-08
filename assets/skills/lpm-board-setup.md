@@ -64,6 +64,27 @@ On a central board, the repository is the central board folder, not `.lpm`.
 
 Commit the board like anything else. Conflicts are ordinary markdown conflicts.
 
+## Bringing an existing board up to date
+
+A board copies its config and its starter layouts from a built-in template
+once, at `lpm init`. A newer light-plan can change the template, for example
+with the review gate (`rollup: review`). `lpm board update` brings those
+changes to the board:
+
+```bash
+lpm board update --check   # the plan: config changes, remote drafts, starters, parents that move
+lpm board update --yes     # write it; without --yes and without a terminal it writes nothing and exits 1
+lpm check --fix            # then move the parents that the plan listed
+```
+
+Run `--check` first and show the plan to the person, with the link to the
+release notes that it prints. Write only after the person agrees: the update
+changes the shared config. `lpm init` records the template and the version in
+the key `board_template`. A board without the key is matched by its issue
+types, and `--template <name>` names the template when nothing matches. The
+update keeps a starter layout that a person edited. See
+`docs/board-updates.md` in the light-plan repository.
+
 ## `.lpm/config.yml`
 
 This one file is the board's whole vocabulary. `lpm check` validates it and the
@@ -79,6 +100,14 @@ statuses:                      # in board order
   - id: in_progress
     label: In Progress
     active: true               # `task start` moves here; `task current` lists these
+  - id: to_review
+    label: To review
+    review: true               # optional: a parent of a type with
+                               # `rollup: review` waits here for review
+  - id: in_review
+    label: In review
+    active: true
+    review: true               # a claimed review moves here
   - id: done
     label: Done
     terminal: true             # `task done` moves here, and a parent moves here
@@ -138,6 +167,18 @@ issue_types:
   equivalents). The config refuses the shadow. In particular you do not need an
   attribute for "which files is this about" (`related_files`) or for "is this
   stuck" (`flag`) — both are built in.
+- **A type can wait for review instead of closing.** The key `rollup` on an
+  issue type holds `close` (the default) or `review`. With `review`, a parent
+  whose issues are all finished moves to the waiting status, and the queue
+  offers it to its assignee for review. The board must then declare two
+  statuses with `review: true`: a waiting status that is neither active nor
+  terminal (`to_review`), and an active reviewing status (`in_review`). The
+  config refuses `rollup` on an `atomic` type, on a non-issue type, and a
+  status with `review: true` and `terminal: true`. Assign the gated features
+  to the reviewer (a senior person or pool) and their stories to the people
+  who do the work. A board that mirrors a remote must map the new status under
+  `remotes.<name>.mapping.statuses`. The guide is `docs/reviews.md` in the
+  light-plan repository.
 
 After any config edit:
 
@@ -154,7 +195,9 @@ call a developer or an agent makes before writing any code, so the layout is a
 board-level decision, like the statuses.
 
 Layouts live in `.lpm/templates/context/<issue type>.md`, with `default.md`
-behind them and a built-in layout behind that. `lpm init` writes starters for the
+behind them and a built-in layout behind that. A review brief (a gated parent
+offered for review) reads `.lpm/templates/review/<issue type>.md`, then
+`.lpm/templates/review/default.md`, then a built-in review layout. `lpm init` writes starters for the
 types the chosen config declares; on an existing board:
 
 ```bash

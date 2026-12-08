@@ -1,7 +1,8 @@
 import type { LoadedBoard } from '../../board/load.js';
 import { boardFlagRollups } from '../../board/flag-rollup.js';
 import { boardRollups } from '../../board/rollup.js';
-import { isTerminalStatus } from '../../config/lookup.js';
+import { isReviewStatus, isTerminalStatus } from '../../config/lookup.js';
+import { reviewUnits } from '../../board/query.js';
 import type { Problem } from '../../model/types.js';
 import { at } from '../shared.js';
 
@@ -18,15 +19,19 @@ import { at } from '../shared.js';
 export function checkRollup(board: LoadedBoard, problems: Problem[]): void {
   for (const rollup of boardRollups(board)) {
     const closing = isTerminalStatus(board.config, rollup.to);
-    const reopening = isTerminalStatus(board.config, rollup.from);
+    const waiting = isReviewStatus(board.config, rollup.to);
+    const reopening =
+      isTerminalStatus(board.config, rollup.from) || isReviewStatus(board.config, rollup.from);
     problems.push({
       level: 'warn',
       path: at(board, rollup.issue),
       message: closing
         ? `is "${rollup.from}" but every issue inside it is finished; roll it up to "${rollup.to}"`
-        : reopening
-          ? `is "${rollup.from}" but has open work inside it; reopen it as "${rollup.to}"`
-          : `is "${rollup.from}" but work inside it has started; start it as "${rollup.to}"`,
+        : waiting
+          ? `is "${rollup.from}" but every issue inside it is finished; move it to "${rollup.to}" for review`
+          : reopening
+            ? `is "${rollup.from}" but has open work inside it; reopen it as "${rollup.to}"`
+            : `is "${rollup.from}" but work inside it has started; start it as "${rollup.to}"`,
       fixable: true,
     });
   }
@@ -54,6 +59,29 @@ export function checkFlagRollup(board: LoadedBoard, problems: Problem[]): void {
         ? 'has stopped work inside it but carries no flag; roll it up'
         : 'is flagged for work inside it, but nothing inside it is stopped any more',
       fixable: true,
+    });
+  }
+}
+
+/**
+ * Reviews that the queue offers to nobody.
+ *
+ * The queue offers a review to the assignee of the reviewed parent, as it does
+ * for any work. A parent with no assignee reaches only a reader who asks for
+ * unassigned work, so the gated work below it never unblocks its dependents.
+ *
+ * @see docs/reviews.md
+ */
+export function checkReviews(board: LoadedBoard, problems: Problem[]): void {
+  for (const issue of reviewUnits(board)) {
+    if (issue.assignee) continue;
+    problems.push({
+      level: 'warn',
+      path: at(board, issue),
+      message:
+        `waits for review but has no assignee, so the queue offers the review to nobody; ` +
+        `assign it to a reviewer or a pool with \`lpm move ${issue.id} --assignee <id>\``,
+      fixable: false,
     });
   }
 }

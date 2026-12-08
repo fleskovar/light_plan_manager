@@ -16,7 +16,9 @@
  * documents in `.lpm/library/`, under the same lock. `worktree` links a git
  * worktree to the board of its main checkout, copies a board into a worktree,
  * and merges the copy back. `board-template` saves a config as a template for new
- * boards; it writes the user folder and never a board.
+ * boards; it writes the user folder and never a board. `board-update` brings
+ * the later changes of a built-in template to a board, with the migrations
+ * of `board-migrations`.
  * Each validates its inputs up front and only then touches the filesystem, so
  * a rejected operation leaves nothing half-written. The ones that add, remove,
  * move or rename a document also rewrite `.lpm/INDEX.md` (board-index), which
@@ -38,6 +40,8 @@
  * not re-exported.
  */
 export * from './action-runner.js';
+export * from './board-migrations.js';
+export * from './board-update.js';
 export * from './actions.js';
 export * from './board-index.js';
 export * from './board-template.js';
@@ -62,6 +66,7 @@ export * from './relocate.js';
 export * from './backup.js';
 export * from './profile.js';
 export * from './remove.js';
+export * from './review.js';
 export * from './retype.js';
 export * from './rollup.js';
 export * from './update.js';

@@ -4,12 +4,13 @@ This document is for a person who wants to check one claim without trusting the
 test: for each reader, the command `lpm queue simulate` and the queue panel of
 the web app show the same stories in the same order.
 
-The claim is checked in two cases, with one small board:
+The claim is checked in three cases. Each case has one small board:
 
 | Case | Planning mode of the board | Folder |
 | --- | --- | --- |
 | Queue mode | `queue`: the queue ignores sprints | `queue-mode/` |
 | Periods mode | `periods`: sprints order the work | `periods-mode/` |
+| Review gate | `queue`, with `rollup: review` on features | `review-gate/` |
 
 The review has five parts. Parts 1 and 2 take about ten minutes. Parts 3 and 4
 repeat the test by hand in a terminal and a browser. Part 5 shows that the test
@@ -38,11 +39,11 @@ set, each `lpm` command uses the board that the variable names.
 npm run test:queue-cases
 ```
 
-The expected result is eight passed tests: four readers in each of two cases.
+The expected result is twelve passed tests: four readers in each of three cases.
 
 ```text
  Test Files  1 passed (1)
-      Tests  8 passed (8)
+      Tests  12 passed (12)
 ```
 
 For each case and each reader, the test (`web/test/queue-cases.test.ts`) does
@@ -268,6 +269,7 @@ from 2026-10-10.
 | The panel sorts numbered cards with its own rules, not by their step. | `web/src/features/queue/queue.ts`, in `byQueueOrder` | 3 of 8 tests failed. |
 | The server answers for the whole team, whatever reader the panel names. | `src/server/routes/planning.ts`, in the route `GET /api/queue` | 6 of 8 tests failed: Alice, Bob and QA in both cases. |
 | The engine reads sprints in queue mode. | `src/core/board/tasks/ranking.ts`, in `scheduleOf` | 2 of 8 tests failed: Alice and Everyone in `queue-mode`. |
+| The panel gives no card to a gated feature whose review the sequence numbers. | `web/src/features/queue/queue.ts`, in `buildQueue` (the list `units`) | 1 of 12 tests failed: Everyone in `review-gate`. This result is from 2026-12-08. |
 
 To repeat the third row:
 
@@ -275,7 +277,7 @@ To repeat the third row:
    with `return periodOf(board, issue);`.
 2. Run `npm run test:queue-cases`. Two tests fail.
 3. Undo the change with `git checkout src/core/board/tasks/ranking.ts`.
-4. Run the test again. Eight tests pass.
+4. Run the test again. Twelve tests pass.
 
 ## How to debug one case
 

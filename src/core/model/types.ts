@@ -53,6 +53,13 @@ export interface TypeDef {
    * answers them, and `lpm check` reports a question set with a broken layout.
    */
   questions?: boolean;
+  /**
+   * Issue types only: what the status roll-up does to an issue of this type
+   * when every child is terminal. `close` (the default) moves it to an end
+   * state. `review` moves it to the review waiting status, where the queue
+   * offers it to its assignee for review. @see docs/reviews.md
+   */
+  rollup?: 'close' | 'review';
 }
 
 export interface StatusDef {
@@ -62,6 +69,11 @@ export interface StatusDef {
   terminal?: boolean;
   /** Marks a column as work in progress, for `lpm task current` / `start`. */
   active?: boolean;
+  /**
+   * Marks a status of the review gate. Without `active`, a parent waits for
+   * review in it. With `active`, a reviewer works on the parent in it.
+   */
+  review?: boolean;
 }
 
 /** Which way a remote syncs. `both` runs the two planners in turn. */
@@ -304,6 +316,24 @@ export interface BoardConfig {
    * `queueExcludedOf`. `operations/queue-excluded.ts` writes it.
    */
   queue_excluded: string[];
+
+  /**
+   * The built-in template that the board started from, and the light-plan
+   * version whose template changes the board holds, as the key
+   * `board_template` holds them. Null when the key is absent: the board was
+   * created before light-plan wrote the key, or from a saved template.
+   * `lpm init` and `lpm board update` write it. `lpm board update` reads it.
+   * @see operations/board-update.ts
+   */
+  board_template: BoardTemplateRecord | null;
+}
+
+/** The key `board_template` of `.lpm/config.yml`. @see BoardConfig.board_template */
+export interface BoardTemplateRecord {
+  /** The name of a built-in template: `scrum`, `kanban` or `blank`. */
+  name: string;
+  /** The light-plan version that wrote or last updated the board, for example `0.1.12`. */
+  version: string;
 }
 
 /** How a board decides what happens next. @see BoardConfig.planning */

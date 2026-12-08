@@ -46,8 +46,10 @@ describe('rolledUpStatus', () => {
   const rules: StatusRules = {
     isTerminal: (status) => status === 'done' || status === 'cancelled',
     isActive: (status) => status === 'in_progress',
+    isReview: () => false,
     terminalStatus: 'done',
     activeStatus: 'in_progress',
+    reviewWaitStatus: null,
     defaultStatus: 'backlog',
   };
 

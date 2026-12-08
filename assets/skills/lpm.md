@@ -117,6 +117,12 @@ or adding a new issue inside a finished container, reopens them. Never close a
 parent by hand — `finish_task` reports what it carried in `rolledUp`, and
 `lpm check --fix` repairs a board where a hand edit or a merge left one behind.
 
+A board can gate a type instead: with `rollup: review` on the type in
+`.lpm/config.yml`, a feature whose issues are all finished waits for review in
+a status with `review: true`. `next_tasks` offers it to its assignee with
+`stage: "review"`, and a dependency on it stays open until a reviewer closes
+it. Load `lpm-delivery` (section "Work a review") to review one.
+
 Ranking, in order: the running or overdue period first, then unscheduled work,
 then periods that have not started; within that the board's priority attribute,
 then the status closest to done, then the part of the plan already under way (a

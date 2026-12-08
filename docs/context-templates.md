@@ -65,6 +65,24 @@ layout, so ejecting the starters changes nothing until somebody edits them.
 as a file path second**, so `--template user_story` means this board's layout,
 not a file that happens to be called that.
 
+### Review layouts
+
+A review brief has its own resolution chain. An issue gets a review brief when
+its type sets `rollup: review` in `.lpm/config.yml`, its status has
+`review: true`, and every child is terminal. [reviews.md](reviews.md) describes
+the gate. `stageOf` in `src/core/instructions/instructions.ts` decides the
+stage, and these places are tried in order:
+
+1. `.lpm/templates/review/<issue type>.md`.
+2. `.lpm/templates/review/default.md`.
+3. `BUILTIN_REVIEW_TEMPLATE` in `src/core/instructions/builtin.ts`.
+
+`--template <x>` names a layout in `.lpm/templates/review/` first, then in
+`.lpm/templates/context/`, then a file path. The starter
+`templates/review/default.md` is the built-in review layout with a header
+comment. `lpm instructions --init` writes it on a board with a gated type, and
+`lpm instructions --audit` checks every review layout.
+
 ### The starters
 
 `lpm init` writes the starter layouts for the issue types the chosen config
@@ -151,6 +169,7 @@ At the root of a brief:
 | `period` | the period it is scheduled in, or nothing |
 | `assignee` | the person or pool it is assigned to, or nothing |
 | `comments` | its work log, oldest first |
+| `stage` | `review` in a review brief, else `work` (see [Review layouts](#review-layouts)) |
 | `board` | `.name`, `.key_prefix`, `.statuses` |
 | `today` | `YYYY-MM-DD` |
 | *every issue type the board declares* | the nearest ancestor of that type, or the issue itself when it *is* one; `null` when there is none |
@@ -186,7 +205,7 @@ Every document — `issue`, an ancestor, a child, a blocker — has the same sha
 | `period`, `assignee` | documents, or nothing |
 | `starts`, `ends` | periods |
 | `capacity`, `generic`, `covers` | resources |
-| `comments` | **only on the issue the brief is about** — the ancestry is not opened, because paying for a `_comments.md` read per ancestor to render one heading is not worth it |
+| `comments` | **only on the issue the brief is about** — the ancestry is not opened, because paying for a `_comments.md` read per ancestor to render one heading is not worth it. In a review brief, every descendant also carries its comments, because the handover notes of the finished work are what a reviewer reads |
 | `path`, `depth`, `created`, `updated`, `author`, `kind`, `is_target` | |
 
 `attribute_list` exists beside `attributes` because a layout that does not know

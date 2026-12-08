@@ -258,6 +258,7 @@ function stepLine(board: LoadedBoard, step: SimulationStep, showEffort: boolean)
   const numbers = showEffort ? `${figure(step.effort)}${dim(figure(step.cumulative))}` : '';
 
   const notes: string[] = [];
+  if (step.stage === 'review') notes.push('review');
   if (step.started) notes.push('in progress');
   if (step.period) notes.push(step.period.id);
   if (step.route === 'pool' && step.pool) notes.push(`pool ${step.pool.id}`);

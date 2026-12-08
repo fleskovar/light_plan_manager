@@ -64,6 +64,12 @@ export interface TypeDto {
    * Absent in a file that `lpm export` wrote before the flag existed.
    */
   questions?: boolean;
+  /**
+   * True for an issue type with `rollup: review`: when every child is
+   * terminal, the issue waits for review instead of closing. Absent in a file
+   * that `lpm export` wrote before the key existed.
+   */
+  gated?: boolean;
 }
 
 export interface StatusDto {
@@ -71,6 +77,11 @@ export interface StatusDto {
   label: string;
   terminal: boolean;
   active: boolean;
+  /**
+   * True for a status of the review gate (`review: true`). Absent in a file
+   * that `lpm export` wrote before the key existed.
+   */
+  review?: boolean;
 }
 
 export interface ConfigDto {
@@ -574,6 +585,11 @@ export interface QueueStepDto {
   order: number;
   /** Already in progress when the sequence was worked out. */
   started: boolean;
+  /**
+   * `review` for a gated parent offered for review. Absent in a file that
+   * `lpm export` wrote before reviews existed, which means `work`.
+   */
+  stage?: 'work' | 'review';
 }
 
 export interface QueueSkipDto {

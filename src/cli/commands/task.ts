@@ -9,6 +9,7 @@ import type {
 } from '../../core/index.js';
 import {
   BoardError,
+  assertReviewClosable,
   blockedTasks,
   claimIssue,
   currentScope,
@@ -34,6 +35,11 @@ Usage
   lpm task prev [options]     What you finished most recently
   lpm task start [<id>]       Claim an issue: assign it to you and start it (atomic)
   lpm task done [<id>]        Move an issue to the board's end state
+
+A parent whose type sets rollup: review in .lpm/config.yml is offered for
+review when every issue inside it is finished. \`lpm task next\` marks it
+"review". \`lpm task done\` approves it, and refuses while an issue inside it is
+open.
 
 Options
       --limit <n>       How many to list (next, prev; default 3)
@@ -100,7 +106,9 @@ function suffix(candidate: TaskCandidate): string {
 
 function listCandidates(board: LoadedBoard, candidates: TaskCandidate[]): void {
   for (const candidate of candidates) {
-    out(`  ${describe(board, candidate.issue)}${suffix(candidate)}`);
+    // A review asks for a different job than the work, so it is marked first.
+    const stage = candidate.stage === 'review' ? `  ${yellow('review')}` : '';
+    out(`  ${describe(board, candidate.issue)}${stage}${suffix(candidate)}`);
   }
 }
 
@@ -292,6 +300,7 @@ function runDone(board: LoadedBoard, me: Resource, id: string | undefined): numb
     ]);
   }
 
+  assertReviewClosable(board, issue);
   const result = moveNode(board, issue, { status });
   out(`${green('Done')} ${bold(issue.id)}  ${issue.title}`);
   if (result.statusChanged) out(`  status    ${issue.status} ${dim('->')} ${status}`);

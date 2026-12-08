@@ -16,6 +16,7 @@ import {
   checkRemoteScopes,
   checkResources,
   checkFlagRollup,
+  checkReviews,
   checkRollup,
   checkSquads,
   checkTemplates,
@@ -36,6 +37,7 @@ export function checkBoard(board: LoadedBoard): Problem[] {
   checkQuestions(board, problems);
   checkActions(board, problems);
   checkRollup(board, problems);
+  checkReviews(board, problems);
   checkFlagRollup(board, problems);
   checkDependencies(board, problems);
   checkCounters(board, problems);

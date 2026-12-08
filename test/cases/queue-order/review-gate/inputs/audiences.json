@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Sam",
+    "cli": ["--user", "Sam"],
+    "queue_for": "RS-3"
+  },
+  {
+    "name": "Jun",
+    "cli": ["--user", "Jun"],
+    "queue_for": "RS-2"
+  },
+  {
+    "name": "Juniors",
+    "cli": ["--role", "Juniors"],
+    "queue_for": "RS-1"
+  },
+  {
+    "name": "Everyone",
+    "cli": ["--team"],
+    "queue_for": null
+  }
+]

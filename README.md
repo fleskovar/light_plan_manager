@@ -26,6 +26,11 @@ To upgrade to the latest version later, run `lpm upgrade`. The command runs
 `lpm upgrade --check` only compares the versions. See
 [Upgrading light-plan](#upgrading-light-plan-lpm-upgrade).
 
+A new version can change the built-in board templates. After an upgrade, run
+`lpm board update` in each project. The command shows what changed, links to
+[CHANGELOG.md](CHANGELOG.md), and asks before it writes. See
+[Bringing a board up to date](#bringing-a-board-up-to-date-lpm-board-update).
+
 Or run it without installing anything:
 
 ```bash
@@ -984,6 +989,7 @@ up to the top of the plan:
 
 The roll-up does not move a container back from an active status. A feature in
 `in_progress` whose stories all went back to `backlog` stays in `in_progress`.
+A gated container is the one exception. See [waiting for review](#waiting-for-review).
 
 A stopped issue rolls up by its flag, not by its status. The flag roll-up marks
 each container above a flagged issue with the flag `inside` ("Stopped inside").
@@ -1004,7 +1010,8 @@ parent's own activity section, so a status nobody typed always says where it
 came from.
 
 Two things follow. Anything waiting on a feature is offered the moment its last
-story is closed, without anybody remembering to tick the feature off. And a
+story is closed, without anybody remembering to tick the feature off, unless the
+feature waits for review. And a
 board where that never happened — frontmatter edited by hand, a merge that took
 one side of a status, a board written before this existed — is repaired by
 `lpm check --fix`, which reports every container out of step with its contents
@@ -1013,6 +1020,41 @@ and rolls it up.
 Who you are is stored in `.lpm/local.json`, which `lpm init` adds to
 `.lpm/.gitignore`: the board is shared, but who is at this keyboard is not.
 `LPM_USER=RS-2 lpm task next` overrides it for one command.
+
+#### Waiting for review
+
+A container can wait for review instead of closing. The key `rollup` on an
+issue type in `.lpm/config.yml` holds `close` (the default) or `review`. The
+scrum template sets `rollup: review` on `feature` and `epic`. The kanban
+template sets it on `epic`.
+
+The key `review: true` on a status marks the two statuses of the gate. The
+scrum template declares `to_review` (review, neither active nor terminal) and
+`in_review` (review and active). For a container of a gated type, these rows
+replace the rows above:
+
+| What is inside the container | Status of the container | New status of the container |
+| --- | --- | --- |
+| Every issue is finished | Not finished and not a review status | `to_review`, the first review status that is neither active nor terminal |
+| Every issue is finished | A review status | No change |
+| At least one issue is open | A review status | The first active status that is not a review status, for example `in_progress` |
+
+When the last story of a feature finishes, the feature moves to `to_review`.
+`lpm task next` offers the feature to its assignee and marks it "review".
+`lpm task start` moves it to `in_review`, and `lpm instructions` prints a review
+brief with the handover notes of each story. The reviewer then does one of two
+things:
+
+- Approve: `lpm task done` closes the feature. An epic whose features are now
+  all finished moves to `to_review` in turn.
+- Request changes: `lpm new bug "..." --parent <feature>` adds work. The new
+  open issue moves the feature back to `in_progress`, and the queue offers the
+  review again when that work is finished.
+
+Work that depends on a gated feature stays blocked until the review closes the
+feature. Assign features to a senior developer or a senior pool and stories to
+a junior pool, and the review of the senior unblocks the next work of the
+juniors. [docs/reviews.md](docs/reviews.md) is the full reference.
 
 ### Running the queue forward: `lpm queue simulate`
 
@@ -1773,6 +1815,14 @@ statuses:                # the kanban columns, in board order
   - id: in_progress
     label: In Progress
     active: true         # work in progress: where `lpm task start` moves an issue
+  - id: to_review
+    label: To review
+    review: true         # optional: where a parent of a type with
+                         # `rollup: review` waits for review
+  - id: in_review
+    label: In review
+    active: true
+    review: true         # where `lpm task start` moves a claimed review
   - id: done
     label: Done
     terminal: true       # an end state: where `lpm task done` moves it, and
@@ -1792,6 +1842,10 @@ hierarchy:               # index = folder depth
   - sub_task
 
 issue_types:
+  feature:
+    label: Feature
+    rollup: review         # optional: close (default) | review. With review, the
+                           # feature waits for review when its stories are done
   user_story:
     label: User Story
     atomic: true           # the smallest unit the queue hands out
@@ -1935,7 +1989,7 @@ Names must be `lower_snake_case` and cannot shadow the reserved fields:
 
 | Template | Issues | Periods | Resources |
 | --- | --- | --- | --- |
-| `scrum` *(default)* | Program › Epic › Feature › User Story ∥ Bug ∥ Test ∥ Review ∥ Research › Sub-task | Increment › Sprint | Person ∥ Role |
+| `scrum` *(default)* | Program › Epic › Feature › User Story ∥ Bug ∥ Test ∥ Review ∥ Research ∥ Consultation › Sub-task | Increment › Sprint | Person ∥ Role |
 | `kanban` | Epic › Story › Task | Cycle | Person ∥ Role |
 | `blank` | Task | — | — |
 
@@ -1952,8 +2006,8 @@ folder. The user folder is `~/.light-plan`, or the folder that the environment
 variable `LPM_HOME` names.
 
 The saved file holds every key of `.lpm/config.yml` except `remotes`,
-`remotes_off`, `git_sync`, `default_period` and `planning`. Those five keys
-describe one board. The template does not hold the issues, the template
+`remotes_off`, `git_sync`, `default_period`, `planning` and `board_template`.
+Those six keys describe one board. The template does not hold the issues, the template
 registry or the context templates of the board.
 
 `lpm init` without `--template` reads the key `default_template` in the file
@@ -1961,6 +2015,46 @@ registry or the context templates of the board.
 template or of a saved template. When the key is absent, `lpm init` uses
 `scrum`. The **Templates** tab writes the key when you select a template under
 **Template for new boards**.
+
+### Bringing a board up to date: `lpm board update`
+
+`lpm board update` brings the changes of a built-in template to a board that
+was created from an older version of the template. The command prints the
+plan and a link to [CHANGELOG.md](CHANGELOG.md), asks `Update the board?`,
+and writes only after `y`.
+
+```bash
+lpm board update --check            # show the plan, write nothing
+lpm board update                    # show the plan, ask, then write
+lpm board update --yes              # write without the question (scripts, CI)
+lpm board update --template kanban  # compare the board with this template
+```
+
+The update has four parts:
+
+| Part | What the update does |
+| --- | --- |
+| `.lpm/config.yml` | Applies each change of the template that the board does not have, for example the [review gate](#waiting-for-review) or a new issue type. A change that does not fit the board is skipped whole, and the plan gives the reason. |
+| Remotes | Drafts a mapping for each new status in each remote, the value that `lpm remote add` drafts. A remote refuses to open while a status has no mapping. |
+| `.lpm/templates/` | Adds a missing starter layout. Replaces a starter that nobody edited with the new starter. Keeps a starter that a person edited. |
+| `board_template` | Writes the template name and the light-plan version. |
+
+The update never moves an issue. When it gates a parent whose children are
+finished, the plan lists the parent, and `lpm check --fix` moves it to review.
+
+`lpm init` writes the key `board_template` in `.lpm/config.yml` for a built-in
+template:
+
+```yaml
+board_template:
+  name: scrum       # scrum, kanban or blank
+  version: 0.1.12   # the light-plan version that wrote or last updated the board
+```
+
+`lpm board update` reads the key to choose the template. A board created
+before light-plan wrote the key is matched by its issue types. Without a
+terminal, the command writes nothing unless you pass `--yes`, and exits with
+the status 1. See [docs/board-updates.md](docs/board-updates.md).
 
 ## Sharing the board through git
 
@@ -3158,7 +3252,9 @@ The command exits with the status 1 when npm fails, when npm cannot reach the
 registry, and when npm does not manage the install. Restart a running `lpm ui`
 or `lpm mcp` after an upgrade. The upgrade does not install the experimental
 packages again. Run `lpm experimental on` when a new version needs a new
-package.
+package. The upgrade does not change a board either. Run `lpm board update` in
+each project to bring its board to the templates of the new version. See
+[Bringing a board up to date](#bringing-a-board-up-to-date-lpm-board-update).
 
 ### Experimental features: `lpm experimental`
 

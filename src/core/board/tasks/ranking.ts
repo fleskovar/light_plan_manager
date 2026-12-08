@@ -6,6 +6,7 @@ import {
   priorityAttributeOf,
   prefixFor,
   queueExcludedOf,
+  isGatedType,
 } from '../../config/lookup.js';
 import type { Issue, Period, Resource } from '../../model/types.js';
 import { numberOf } from '../../storage/state.js';
@@ -15,7 +16,7 @@ import type { CohesionLookup } from '../../../shared/cohesion.js';
 import { progressComparator } from '../../../shared/cohesion.js';
 import { routeWork } from '../../../shared/routing.js';
 import type { LoadedBoard } from '../load.js';
-import { isGenericResource, periodOf, periodStance, workUnits } from '../query.js';
+import { isGenericResource, periodOf, periodStance, reviewUnits, workUnits } from '../query.js';
 import type { ResolvedScope } from '../scope.js';
 import { inScope } from '../scope.js';
 
@@ -62,6 +63,12 @@ export interface TaskOptions {
 /** How a piece of work reached the person being advised. */
 export type TaskRoute = 'direct' | 'pool' | 'unassigned';
 
+/**
+ * What the person is asked to do with the issue: `work` it, or `review` a gated
+ * parent whose children are all terminal. @see docs/reviews.md
+ */
+export type TaskStage = 'work' | 'review';
+
 export interface TaskCandidate {
   issue: Issue;
   route: TaskRoute;
@@ -70,6 +77,8 @@ export interface TaskCandidate {
   period: Period | null;
   /** Issues that must finish first. Empty for anything `nextTasks` returns. */
   blockedBy: Issue[];
+  /** `review` for a gated parent offered for review, else `work`. */
+  stage: TaskStage;
 }
 
 function today(options: TaskOptions): string {
@@ -134,6 +143,10 @@ export function blockingLookupFor(board: LoadedBoard): BlockingLookup {
       return issue ? isTerminalStatus(board.config, issue.status) : false;
     },
     isWorkUnit: (id) => units.has(id),
+    isGated: (id) => {
+      const issue = board.byId.get(id);
+      return issue ? isGatedType(board.config, issue.type) : false;
+    },
   };
 }
 
@@ -356,6 +369,11 @@ function compareCandidates(board: LoadedBoard, now: string, focusParent?: string
     const priority = priorityRank(board, a.issue) - priorityRank(board, b.issue);
     if (priority !== 0) return priority;
 
+    // A review comes before new work of the same schedule and priority, because
+    // closing the reviewed parent unblocks the work that waits on it.
+    const stage = Number(b.stage === 'review') - Number(a.stage === 'review');
+    if (stage !== 0) return stage;
+
     const status = statusRank(board, a.issue) - statusRank(board, b.issue);
     if (status !== 0) return status;
 
@@ -455,10 +473,11 @@ function candidatesFor(
   if (resourceId !== null && !resource) return [];
 
   const units = new Set(workUnits(board).map((issue) => issue.id));
+  const reviews = new Set(reviewUnits(board).map((issue) => issue.id));
   const candidates: TaskCandidate[] = [];
 
   for (const issue of board.issues) {
-    if (!units.has(issue.id)) continue;
+    if (!units.has(issue.id) && !reviews.has(issue.id)) continue;
     if (isTerminalStatus(board.config, issue.status)) continue;
     if (isActiveStatus(board.config, issue.status)) continue;
     // A flag says this work has stopped and needs a person. Most flagged work
@@ -485,6 +504,7 @@ function candidatesFor(
       pool: route.pool,
       period: scheduleOf(board, issue),
       blockedBy: blockersOf(board, issue),
+      stage: reviews.has(issue.id) ? 'review' : 'work',
     });
   }
 
@@ -526,6 +546,9 @@ export function blockedTasks(
  * called by `simulateQueue` to seed a run and by `lpm queue agent` to resume
  * one, so the prediction and the run cannot disagree about it.
  *
+ * A claimed review is resumable: a gated parent in the reviewing status whose
+ * children are all terminal (`reviewUnits`).
+ *
  * Two things are not resumable. A container somebody moved into an active
  * column is not a thing you pick up — its children are, and counting it would
  * double the work it stands for. And a **flag** ends the licence: it says the
@@ -543,8 +566,9 @@ export function resumableTasks(
   options: TaskOptions = {},
 ): TaskCandidate[] {
   const units = new Set(workUnits(board).map((issue) => issue.id));
+  const reviews = new Set(reviewUnits(board).map((issue) => issue.id));
   const candidates = currentTasks(board, resourceId)
-    .filter((issue) => units.has(issue.id))
+    .filter((issue) => units.has(issue.id) || reviews.has(issue.id))
     .filter((issue) => !issue.flag)
     .map((issue) => ({
       issue,
@@ -553,6 +577,7 @@ export function resumableTasks(
         : { route: 'direct' as TaskRoute, pool: null }),
       period: scheduleOf(board, issue),
       blockedBy: blockersOf(board, issue),
+      stage: (reviews.has(issue.id) ? 'review' : 'work') as TaskStage,
     }));
   return rankCandidates(board, candidates, options);
 }

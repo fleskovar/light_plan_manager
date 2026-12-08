@@ -89,6 +89,13 @@ export interface LoopDeps {
   emit?: RunEventSink;
 }
 
+/** True when an issue directly inside `issue` is not terminal. */
+function hasOpenChildren(board: LoadedBoard, issue: Issue): boolean {
+  return board.issues.some(
+    (child) => child.parentId === issue.id && !isTerminalStatus(board.config, child.status),
+  );
+}
+
 /** Every work unit under `parentId` is finished — the feature is complete. */
 function parentComplete(board: LoadedBoard, parentId: string): boolean {
   const parent = findIssue(board, parentId);
@@ -232,8 +239,11 @@ export async function runAgentQueue(
     // moved on, so this run asks it again. Only a bounded number of times: a
     // loop that kept re-picking would spin against a board being edited fast
     // enough to always beat it.
+    // A review is claimed into the reviewing status, which `claimIssue` picks
+    // when no status is given. @see docs/reviews.md
+    const review = top.stage === 'review';
     try {
-      claimIssue(board, issue, { assignee: resourceId, status: startStatus });
+      claimIssue(board, issue, review ? { assignee: resourceId } : { assignee: resourceId, status: startStatus });
     } catch (error) {
       if (!(error instanceof ConflictError)) throw error;
       emit({ type: 'note', text: `${issue.id} was taken by somebody else; picking again` });
@@ -256,6 +266,7 @@ export async function runAgentQueue(
       outcome = await deps.runner!({
         issue: findIssue(board, issue.id) ?? issue,
         brief,
+        stage: review ? 'review' : 'work',
         cwd: paths.root,
         emit: deps.emit,
       });
@@ -282,7 +293,13 @@ export async function runAgentQueue(
       continue;
     }
 
-    if (outcome.completed) {
+    // A reviewer who requested changes added child issues, and the roll-up
+    // already moved the parent back to work. Closing it now would close it
+    // over open work, and flagging it would stop a review that did its job.
+    const changesRequested = review && hasOpenChildren(board, target);
+    if (changesRequested) {
+      emit({ type: 'task-end', id: issue.id, completed: true, summary: `changes requested: ${outcome.summary}` });
+    } else if (outcome.completed) {
       moveNode(board, target, { status: terminalStatus });
       emit({ type: 'task-end', id: issue.id, completed: true, summary: outcome.summary });
     } else {
@@ -294,12 +311,14 @@ export async function runAgentQueue(
     const artifact = writeRunArtifact(paths, issue.id, outcome, deps.now?.());
     board = reload();
     addComment(board, issue.id, {
-      body: formatRunComment(outcome, artifact),
+      body: changesRequested
+        ? `Review: changes requested.\n\n${formatRunComment(outcome, artifact)}`
+        : formatRunComment(outcome, artifact),
       author: AGENT_AUTHOR,
     });
 
     let committed: string | null = null;
-    if (outcome.completed && options.commit !== 'none') {
+    if (outcome.completed && !changesRequested && options.commit !== 'none') {
       emit({ type: 'phase', phase: 'committing' });
       board = reload();
       const done = findIssue(board, issue.id);
@@ -310,8 +329,8 @@ export async function runAgentQueue(
     steps.push({
       id: issue.id,
       title: issue.title,
-      completed: outcome.completed,
-      ...(outcome.completed ? {} : { flagReason: outcome.reason ?? 'help' }),
+      completed: outcome.completed || changesRequested,
+      ...(outcome.completed || changesRequested ? {} : { flagReason: outcome.reason ?? 'help' }),
       committed,
       artifact,
       ...(outcome.error ? { error: outcome.error } : {}),
