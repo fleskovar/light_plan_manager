@@ -867,6 +867,40 @@ Things to keep true here:
   is tall again on the screen it was made for. The reveal button names the tab
   it will open (`drawerTabLabel`), because the list it used to spell out went
   stale the moment the Sync tab was added.
+- **The drawer keeps one text size.** The side panel and the queue panel carry
+  the class `ui-scale`, and `paneScale` grows their text with their width. The
+  drawer does not carry the class, so a taller drawer shows more rows of the
+  table at the same size. `ROW_HEIGHT` in `TableView.svelte` must equal the
+  height of a `td` in `TableRow.svelte`, because the virtual scroll computes
+  the rows on screen from it.
+- **The table reaches the canvas through a `ListHost`.** `TableView.svelte`
+  reads the board and the selection from the workspace in its context. It
+  reads the members and the canvas visibility, and sends every selection,
+  edit and change of membership, through the interface `ListHost` in
+  `features/drawer/table/host.ts`. The drawer passes no host, and the table
+  builds `drawerHost`, which acts on the workspace of the tab. The list window
+  (`routes/ListWindow.svelte`, address `#/list?view=<id>`) passes a
+  `ListLink`. A new action of the table must go through `ListHost` too, or it
+  does nothing in the list window.
+- **The list window never writes.** Its workspace holds the view as it was
+  when the window opened, and a push or a save from it sends that old view.
+  The server then stores old members over the members that the canvas window
+  saved since. So `ListLink` (`features/drawer/table/link.svelte.ts`) posts
+  each request on the `BroadcastChannel` named `lpm-list:<view id>`, and
+  `connectListWindows` (`bridge.svelte.ts`, called by `Workspace.svelte`)
+  applies it to the workspace of the canvas window. `lib/app/list-window.ts`
+  describes the messages. A list window that no canvas window answers is
+  read-only. `isDocumentWindow` in `lib/app/issue-window.ts` skips a window
+  whose name starts with `list-`, so an issue window opened from the list
+  still reports to the canvas.
+- **A hidden document gets a ghost, not a node.** When a focus request
+  (`selection.focus`) names a document that the canvas does not draw,
+  `Canvas.svelte` draws `GhostCard.svelte` in the viewport layer, beside the
+  nearest drawn ancestor (`ghostPlacement` in `features/canvas/ghost.ts`).
+  The ghost is not in `graph.nodes`: a node there gets a saved position from
+  `sync`, and the selection, the minimap and the edges treat it as real. The
+  ghost goes away when the primary selection changes or when the canvas draws
+  the document.
 - **Components are presentational.** Props in, callbacks out; decisions live in
   a `.ts`/`.svelte.ts` beside them (`menus.ts`, `mutations.ts`, `graph.svelte.ts`,
   `rows.ts`, `schedule.ts`, `roster.ts`). That is what makes the web tests

@@ -146,14 +146,12 @@
 }
 
 /*
- * A pane that spends the room it is given.
+ * A side pane that spends the room it is given.
  *
- * Dragging a splitter makes a pane bigger, and a bigger pane full of 11px text
- * is mostly empty space. So the two panes that resize redefine the type and
- * spacing scale in terms of `--ui-scale`, which their splitter sets (see
- * `lib/ui/scale.ts`). Everything below reads the tokens rather than hard-coded
- * sizes, so this is all it takes — and a component that opts out simply does
- * not sit inside one of these.
+ * The side panel and the queue panel carry the class `ui-scale`. Their
+ * splitter sets `--ui-scale` (see `lib/ui/scale.ts`), and this block
+ * redefines the type and spacing tokens in terms of it. The bottom drawer
+ * does not carry the class, so its text keeps one size at every height.
  */
 .ui-scale {
   --text-xs: calc(0.6875rem * var(--ui-scale));

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { SvelteFlowProvider } from '@xyflow/svelte';
-  import { DEFAULT_DRAWER_HEIGHT } from '$shared';
   import { issueWindowLinks } from '$lib/app/issue-window.js';
   import { openLibraryWindow } from '$lib/app/library-window.js';
   import { Shell, provideShell } from '$lib/app/shell.svelte.js';
@@ -13,7 +12,7 @@
   import ContextMenu from '$lib/ui/menu/ContextMenu.svelte';
   import Notices from '$lib/ui/Notices.svelte';
   import ReadinessDialog from '$features/drawer/remote/ReadinessDialog.svelte';
-  import { paneFit, paneScale } from '$lib/ui/scale.js';
+  import { paneFit } from '$lib/ui/scale.js';
   import Splitter from '$lib/ui/Splitter.svelte';
   import { api } from '$lib/api/client.js';
   import { type Workspace, provideWorkspace } from '$lib/workspace/workspace.svelte.js';
@@ -27,6 +26,7 @@
   import { RemoteState, provideRemoteState } from '$features/drawer/remote/remote.svelte.js';
   import { ConnectionsState, provideConnectionsState } from '$features/drawer/remote/connections.svelte.js';
   import { GitState, provideGitState } from '$features/drawer/remote/git.svelte.js';
+  import { connectListWindows } from '$features/drawer/table/bridge.svelte.js';
   import ResourceDialog from '$features/drawer/team/ResourceDialog.svelte';
   import NewResourceDialog from '$features/drawer/team/NewResourceDialog.svelte';
   import BreakdownDialog from '$features/panel/BreakdownDialog.svelte';
@@ -64,6 +64,10 @@
     openLibrary: (id) => openLibraryWindow(id, workspace.doc.id),
   });
   const shell = provideShell(new Shell());
+  // The list window of this view (the pop-out button of the table) selects,
+  // edits and adds members through this channel.
+  // svelte-ignore state_referenced_locally
+  connectListWindows(workspace, viewId);
   const tabs = useTabs();
   const remote = provideRemoteState(
     new RemoteState(api, {
@@ -353,15 +357,9 @@
                 workspace.scheduleSave();
               }}
             />
-            <!-- `ui-scale` is what makes a taller drawer show bigger rows rather
-                 than more empty space; the factor comes from its own height. -->
-            <div
-              class="drawer ui-scale"
-              style="height: {drawerHeight}px; --ui-scale: {paneScale(
-                drawerHeight,
-                DEFAULT_DRAWER_HEIGHT,
-              )}"
-            >
+            <!-- The drawer keeps one text size at every height. A taller
+                 drawer shows more rows. -->
+            <div class="drawer" style="height: {drawerHeight}px">
               <Drawer />
             </div>
           {:else}

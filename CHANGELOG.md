@@ -52,3 +52,17 @@ A board created from an older template gets the change with
 - The canvas menu of a node has **Reveal parent** and **Reveal children**. The
   table has the filters *In view* and *Displayed*, and sorts by the column
   **View**.
+- The table of the drawer has one toolbar row: the search field, the menus
+  **Show**, **Filters**, **Fold** and **Columns**, and the count. A second row
+  shows each active filter as a chip with a remove button. The text of the
+  drawer keeps one size at every height of the drawer.
+- **⧉** in the toolbar of the table opens the table in a window of its own.
+  The list window selects, edits and adds to the view through the window that
+  shows the canvas of the same view.
+- A right-click on a row of the table offers **Expand in table**, which adds
+  the row and every row under it to the rows of the search and the filters.
+- A click on a row whose issue the canvas does not draw shows a ghost of the
+  issue on the canvas, beside its nearest drawn ancestor. The ghost goes away
+  when the selection changes.
+- A click on a row of the table moves the camera close to the item, so the
+  item takes up to 80% of the width or the height of the canvas.

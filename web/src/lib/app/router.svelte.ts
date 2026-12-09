@@ -6,7 +6,9 @@
  * is the popup for one issue, and `#/actions/LP-3?view=roadmap` is the actions
  * window of that issue. `#/library` is the Library page, and
  * `#/library?doc=prd/payments&view=roadmap` opens it on one document, with the
- * view whose issue windows its links open. Any other hash is `home`: the app
+ * view whose issue windows its links open. `#/list?view=roadmap` is the list
+ * window: the table of the drawer of that view, in a window of its own. Any
+ * other hash is `home`: the app
  * then opens the view that this browser used last. Using the hash means reloading the page
  * keeps you where you were, and the static server needs no rewrite rules.
  */
@@ -15,7 +17,8 @@ export type Route =
   | { name: 'view'; id: string }
   | { name: 'issue'; nodeId: string; viewId: string }
   | { name: 'actions'; nodeId: string; viewId: string }
-  | { name: 'library'; docId: string | null; viewId: string | null };
+  | { name: 'library'; docId: string | null; viewId: string | null }
+  | { name: 'list'; viewId: string };
 
 export function parseRoute(hash: string): Route {
   const libraryMatch = /^#\/library(?:\?(.*))?$/.exec(hash);
@@ -23,6 +26,8 @@ export function parseRoute(hash: string): Route {
     const query = new URLSearchParams(libraryMatch[1] ?? '');
     return { name: 'library', docId: query.get('doc'), viewId: query.get('view') };
   }
+  const listMatch = /^#\/list\?view=(.+)$/.exec(hash);
+  if (listMatch) return { name: 'list', viewId: decodeURIComponent(listMatch[1]!) };
   const issueMatch = /^#\/issue\/([^?]+)\?view=(.+)$/.exec(hash);
   if (issueMatch) {
     return { name: 'issue', nodeId: decodeURIComponent(issueMatch[1]!), viewId: decodeURIComponent(issueMatch[2]!) };
@@ -69,6 +74,9 @@ export const issueHash = (nodeId: string, viewId: string): string =>
 /** The hash of the actions window for the issue `nodeId`, which loads the view `viewId`. */
 export const actionsHash = (nodeId: string, viewId: string): string =>
   `#/actions/${encodeURIComponent(nodeId)}?view=${encodeURIComponent(viewId)}`;
+
+/** The hash of the list window, which shows the table of the view `viewId`. */
+export const listHash = (viewId: string): string => `#/list?view=${encodeURIComponent(viewId)}`;
 
 /**
  * Show a view in this window. With `replace`, the new address takes the place

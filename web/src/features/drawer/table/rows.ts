@@ -30,6 +30,10 @@ import type { NodeIndex } from '$lib/board/index.js';
  * An ancestor that fails both predicates is *still shown* when a
  * descendant passes, because a story must never float free of its
  * feature.
+ *
+ * The option `include` holds the ids that **Expand in table** added. Each
+ * node in the subtree of one of these ids passes without the two
+ * predicates. The twisty still controls whether the walk reaches the node.
  */
 export interface TableRow {
   node: NodeDto;
@@ -63,6 +67,12 @@ export interface RowOptions {
    * that the board does not hold gives no rows. Absent walks every root.
    */
   root?: string;
+  /**
+   * Ids whose subtree is added to the rows: each document under one of these
+   * ids, and the document itself, passes the search and `keep`. Absent or
+   * empty adds nothing. @see ./expansion.ts
+   */
+  include?: ReadonlySet<string>;
 }
 
 function matches(node: NodeDto, needle: string): boolean {
@@ -84,6 +94,7 @@ export function buildRows(
     a.title.localeCompare(b.title);
   const compare = options.compare ?? byTitle;
   const keep = options.keep;
+  const include = options.include ?? new Set<string>();
 
   const rows: TableRow[] = [];
 
@@ -97,15 +108,16 @@ export function buildRows(
    * Returns `true` when this node (or a descendant reached during this
    * walk) passes every filter, so ancestors can decide to stay visible.
    */
-  const walk = (node: NodeDto, depth: number): boolean => {
+  const walk = (node: NodeDto, depth: number, included: boolean): boolean => {
     // Copy before sorting: with an index, `childrenOf` hands back the index's
     // own array, and sorting in place would reorder it for every other reader.
     const children = [...childrenOf(nodes, node.id, index)].sort(compare);
     const expanded = searching || options.isExpanded(node.id);
 
     // ---- visibility predicates ---------------------------------------
+    const inside = included || include.has(node.id);
     const selfPasses =
-      (!needle || matches(node, needle)) && (!keep || keep(node));
+      inside || ((!needle || matches(node, needle)) && (!keep || keep(node)));
 
     // ---- emit this row -----------------------------------------------
     const i = rows.length;
@@ -120,7 +132,7 @@ export function buildRows(
     let anyChildPasses = false;
     if (expanded) {
       for (const child of children) {
-        if (walk(child, depth + 1)) {
+        if (walk(child, depth + 1, inside)) {
           anyChildPasses = true;
         }
       }
@@ -134,13 +146,26 @@ export function buildRows(
 
   if (options.root !== undefined) {
     const root = nodes[options.root];
-    if (root) walk(root, 0);
+    if (root) walk(root, 0, insideIncluded(nodes, root.id, include));
     return rows;
   }
 
   for (const root of [...rootsOf(nodes, kind, index)].sort(compare)) {
-    walk(root, 0);
+    walk(root, 0, false);
   }
 
   return rows;
+}
+
+/** True when a strict ancestor of `id` is in `include`. */
+function insideIncluded(nodes: WorkingNodes, id: string, include: ReadonlySet<string>): boolean {
+  if (!include.size) return false;
+  const seen = new Set([id]);
+  let current = nodes[id]?.parentId ?? null;
+  while (current && !seen.has(current)) {
+    if (include.has(current)) return true;
+    seen.add(current);
+    current = nodes[current]?.parentId ?? null;
+  }
+  return false;
 }

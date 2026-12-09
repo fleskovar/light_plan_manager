@@ -1,9 +1,13 @@
 /**
- * How much a resizable pane grows the things inside it.
+ * How much a resizable side pane grows the things inside it.
  *
- * A drawer dragged to twice its height should read like a table someone meant
- * to look at, not like the same eleven-pixel rows with a lot of empty space
- * under them. So the splitter reports a size, this turns it into a factor, and
+ * The side panel and the queue panel use this factor. The bottom drawer does
+ * not: its text keeps one size at every height, and a taller drawer shows
+ * more rows of the table.
+ *
+ * A side pane dragged to twice its width reads like a pane someone meant to
+ * look at, not like the same small text with a lot of empty space beside it.
+ * So the splitter reports a size, this turns it into a factor, and
  * the `.ui-scale` block in `app.css` redefines the type and spacing tokens in
  * terms of it — one number, and every component inside grows without knowing
  * anything about panes.

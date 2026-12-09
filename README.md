@@ -3911,7 +3911,22 @@ item becomes the active item.
   everything underneath it untouched. That is `lpm convert --under` and
   `--build-parents`, from the same planner.
 - **Table** — the whole board as collapsible rows, with inline editing and a
-  checkbox per row for what appears on the canvas. The checkbox in the header
+  checkbox per row for what appears on the canvas. The controls take one
+  toolbar row above the rows:
+
+  | Control | What it does |
+  | --- | --- |
+  | Search field | Keeps the rows whose title, id or type contains the text, with their ancestors. **✕** clears it. |
+  | **Show** | A menu of the quick filters. |
+  | **Filters** | A panel with one list each for status, type, assignee and period. The button counts the chosen values. |
+  | **Fold** | Folds the rows down to one level of the hierarchy, or opens every row. |
+  | **Columns** | Shows or hides the priority and effort columns. |
+  | **⧉** | Opens the table in a window of its own (see *List window* below). |
+
+  While a filter is active, a second row lists each filter as a chip. **✕** on
+  a chip removes that filter, and **Clear all** removes every filter and the
+  search. The text of the table keeps one size at every height of the drawer.
+  A taller drawer shows more rows. The checkbox in the header
   puts everything the filter matches on the canvas at once, and
   <kbd>Shift</kbd>- or right-clicking a row's checkbox takes that issue's whole
   subtree. The **Tree** box of a row acts on the issue and everything
@@ -3924,7 +3939,7 @@ item becomes the active item.
   issues, so the issues you hid stay hidden. Quick filters answer the usual questions without typing — what is in
   progress, what just finished, what was just added, what is in the view, what
   the canvas displays — and
-  *Show down to* folds the tree to a level, so one click leaves the programmes
+  **Fold** folds the tree to a level, so one click leaves the programmes
   showing with their epics closed.
 
   The filter *In view* keeps each issue in the key `members` of the view file.
@@ -3940,26 +3955,59 @@ item becomes the active item.
   issue comes before a branch that holds none, even when the parent of that
   branch is not displayed. A second click reverses the order.
 
-  A right-click on a row adds two entries to the menu of the canvas:
+  A right-click on a row adds three entries to the menu of the canvas:
 
   | Entry | What the list shows |
   | --- | --- |
+  | **Expand in table** | The rows that the list shows now, plus the row and every row under it. |
   | **Reveal parent** | The parent of the row and all of its children. |
   | **Reveal children** | The row and all of its children. |
 
-  Both entries clear the search, the quick filter and the facets, because each
-  of them can hide a child of the branch. The toolbar then shows the branch,
-  with **↑** to show the branch one level up and **✕** to show the whole board.
+  **Expand in table** keeps the search and the filters. For example, search
+  for a user story: the list shows the story and its ancestors. Right-click
+  the feature above the story and choose **Expand in table**: the list adds
+  every child of that feature. The chip row shows each expansion as
+  **+ ID**, and **✕** on the chip removes it. A right-click on the expanded
+  row offers **Remove expansion from table** too.
+
+  **Reveal parent** and **Reveal children** clear the search, the quick filter,
+  the facets and the expansions, because each of them can hide a child of the
+  branch. The chip row then shows the branch, with **↑** to show the branch
+  one level up and **✕** to show the whole board.
   Use the **View** and **Tree** boxes of the branch to choose what the canvas
   shows. The list holds the branch while the tab is open. The view file does
   not store it. The same menu also has **Reveal parent on canvas** and
-  **Reveal children on canvas**, described under *Interaction*. Clicking a row moves the graph to it, and
-  selecting anything anywhere scrolls this list to it and opens whatever it was
+  **Reveal children on canvas**, described under *Interaction*. A click on a
+  row moves the camera close to the item: the node, the frame, the nodes that
+  carry it as a badge, or its ghost takes up to 80% of the width or the height
+  of the canvas, at a zoom of 1.8 at most. A link to an issue and a reveal
+  action move the camera the same way. Selecting anything anywhere scrolls this list to it and opens whatever it was
   folded inside. A double-click on a row opens the window of the issue, as a
   double-click on a node of the canvas does in read mode. A double-click in the
   title field or another field of the row edits that field instead. The link
   ↗ after each id opens the same window. A middle-click on the link opens the
   issue in a new browser tab.
+
+  When the canvas does not draw the issue of the clicked row, the canvas draws
+  a ghost of it: a faded card with a dashed border, beside the nearest drawn
+  ancestor, or at the centre of the canvas when no ancestor is drawn. The card
+  says why the issue is hidden: not in the view, folded inside a collapsed
+  node, or outside the active item of edit mode. **Show on the canvas** on the
+  card adds the issue to the view and opens each fold above it. **Open ↗**
+  opens the issue window. The ghost writes nothing to the view. It disappears
+  when you select another item, click the empty canvas, or put the issue on
+  the canvas. An issue that the canvas draws as a badge gets no ghost: the
+  camera moves to the nodes that carry the badge.
+- **List window** — **⧉** in the toolbar of the table opens the table in a
+  browser window of its own, at the address `#/list?view=<view id>`. Use it to
+  keep the list beside the canvas, for example on a second screen. A click on
+  a row selects the issue on the canvas and moves the camera to it. A
+  selection on the canvas scrolls the list. The list window sends each
+  selection, edit and change of the **View** and **Tree** boxes to the window
+  that shows the canvas of the same view. That window applies the change and
+  writes it. The list window itself never writes the board or the view file.
+  When no window shows the canvas of the view, the list window says so and
+  its fields and boxes are disabled.
 - **Periods** — the timeline as boxes of work, nested the way the periods are:
   each sprint is drawn *inside* the increment it belongs to, one band under
   another down the pane, with everything unscheduled in a box at the end. Every
@@ -4112,10 +4160,11 @@ item becomes the active item.
   through. Text inside a code span stays as text, and `\[[LP-12]]` stays as
   text too. The published viewer shows bodies as plain text, so it shows
   `[[LP-12]]` unchanged.
-- **Panes that spend the room** — dragging the drawer taller or the panel wider
-  grows the type and spacing inside it, so a pane made bigger shows bigger rows
-  rather than more empty space. Growth is gentler than the drag and stops at
-  half again, because the point of the drag was to see more.
+- **Side panes that spend the room** — dragging the details panel or the queue
+  panel wider grows the type and spacing inside it, so a wider pane shows
+  bigger text rather than more empty space. Growth is gentler than the drag
+  and stops at half again. The drawer does not do this: its text keeps one
+  size at every height.
 
 ### Building it
 

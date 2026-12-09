@@ -9,6 +9,7 @@
   import ActionsWindow from './routes/ActionsWindow.svelte';
   import IssueView from './routes/IssueView.svelte';
   import LibraryPage from '$features/library/LibraryPage.svelte';
+  import ListWindow from './routes/ListWindow.svelte';
   import Workspace from './routes/Workspace.svelte';
 
   /**
@@ -18,7 +19,8 @@
    *
    * The popup for one issue (`#/issue/...`) is the exception. It has no tabs
    * and loads its own workspace. The actions window of one issue
-   * (`#/actions/...`) works the same way. The Library page (`#/library`) is the other
+   * (`#/actions/...`) and the list window of one view (`#/list?view=...`)
+   * work the same way. The Library page (`#/library`) is the other
    * one: it has no tabs and no workspace, and reads the library routes only.
    */
   const router = createRouter();
@@ -35,7 +37,12 @@
   const tabs = provideTabs(browserTabs((id, deleted) => pool.release(id, deleted)));
 
   const initial = router.route;
-  if (initial.name !== 'issue' && initial.name !== 'actions' && initial.name !== 'library') {
+  if (
+    initial.name !== 'issue' &&
+    initial.name !== 'actions' &&
+    initial.name !== 'library' &&
+    initial.name !== 'list'
+  ) {
     void tabs.start(initial.name === 'view' ? initial.id : null);
   }
 
@@ -79,6 +86,10 @@
 {:else if router.route.name === 'issue'}
   {#key router.route.nodeId}
     <IssueView nodeId={router.route.nodeId} viewId={router.route.viewId} />
+  {/key}
+{:else if router.route.name === 'list'}
+  {#key router.route.viewId}
+    <ListWindow viewId={router.route.viewId} />
   {/key}
 {:else if router.route.name === 'actions'}
   {#key router.route.nodeId}

@@ -198,3 +198,26 @@ export function travelZoom(rect: Rect, view: { width: number; height: number }):
   );
   return Math.max(TRAVEL_ZOOM.min, Math.min(TRAVEL_ZOOM.max, fit));
 }
+
+/**
+ * The zoom limits of a focus request: a click on a row of the table, a link
+ * to an issue, or a reveal action. The flow allows a zoom of 2 at most.
+ */
+export const FOCUS_ZOOM = { min: 0.2, max: 1.8 } as const;
+
+/** The share of the canvas that the target of a focus request takes, at most. */
+export const FOCUS_FILL = 0.8;
+
+/**
+ * The zoom that shows `rect` large on a canvas of `view` pixels, for a focus
+ * request. The target takes up to `FOCUS_FILL` of the width or the height
+ * of the canvas. One node of 264 by 96 units on a canvas of 1000 by 600
+ * pixels gets the zoom 1.8, so it is drawn 475 pixels wide.
+ */
+export function focusZoom(rect: Rect, view: { width: number; height: number }): number {
+  const fit = Math.min(
+    rect.width > 0 ? (view.width * FOCUS_FILL) / rect.width : Infinity,
+    rect.height > 0 ? (view.height * FOCUS_FILL) / rect.height : Infinity,
+  );
+  return Math.max(FOCUS_ZOOM.min, Math.min(FOCUS_ZOOM.max, fit));
+}

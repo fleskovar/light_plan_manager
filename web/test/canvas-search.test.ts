@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { findBinding } from '$lib/shortcuts/bindings.js';
 import type { CanvasVisibility } from '$features/canvas/visibility.js';
 import {
+  FOCUS_FILL,
+  FOCUS_ZOOM,
   SEARCH_LIMIT,
   TRAVEL_ZOOM,
+  focusZoom,
   matchScore,
   searchHits,
   targetNodes,
@@ -132,5 +135,24 @@ describe('the shortcut', () => {
     const event = { key: '/', ctrlKey: false, metaKey: false, shiftKey: false } as KeyboardEvent;
     const binding = findBinding(event);
     expect(binding?.id).toBe('search');
+  });
+});
+
+describe('the zoom of a focus request', () => {
+  const view = { width: 1000, height: 600 };
+
+  it('draws one node larger than the quick search does', () => {
+    const node = { x: 0, y: 0, width: 264, height: 96 };
+    expect(focusZoom(node, view)).toBe(FOCUS_ZOOM.max);
+    expect(focusZoom(node, view)).toBeGreaterThan(travelZoom(node, view));
+  });
+
+  it('fits a large frame into the share FOCUS_FILL of the canvas', () => {
+    const frame = { x: 0, y: 0, width: 2000, height: 300 };
+    expect(focusZoom(frame, view)).toBeCloseTo((1000 * FOCUS_FILL) / 2000);
+  });
+
+  it('stops at the minimum zoom for a very large target', () => {
+    expect(focusZoom({ x: 0, y: 0, width: 100000, height: 10 }, view)).toBe(FOCUS_ZOOM.min);
   });
 });

@@ -38,6 +38,11 @@
      * template is the shape of a piece of work and has none of the three.
      */
     scheduling?: boolean;
+    /**
+     * Disable every field and box of the row. The list window sets it while no
+     * canvas window answers, because the list window never writes the board.
+     */
+    readonly?: boolean;
     onselect: (id: string, event: MouseEvent) => void;
     ontoggle: (id: string) => void;
     onedit: (id: string, patch: Record<string, unknown>) => void;
@@ -62,6 +67,7 @@
     assignees,
     periods,
     scheduling = true,
+    readonly = false,
     onselect,
     ontoggle,
     onedit,
@@ -139,6 +145,7 @@
       {/if}
       <input
         class="name"
+        {readonly}
         value={row.node.title}
         onclick={(event) => event.stopPropagation()}
         onchange={(event) => onedit(row.node.id, { title: event.currentTarget.value })}
@@ -148,13 +155,15 @@
 
   <td class="type">{config.types[row.node.type]?.label ?? row.node.type}</td>
 
+  <!-- A disabled fieldset disables every control inside it. `display:
+       contents` keeps it out of the layout of the cell. -->
   {#if scheduling}
     <td>
       {#if issue}
         <StatusChip
           {config}
           status={issue.status}
-          editable
+          editable={!readonly}
           onchange={(status) => onedit(row.node.id, { status })}
         />
       {/if}
@@ -162,22 +171,26 @@
 
     <td>
       {#if issue && config.hasResources}
-        <LazySelect
-          value={issue.assignee ?? ''}
-          options={assigneeOptions}
-          onchange={(value) => onedit(row.node.id, { assignee: value || null })}
-        />
+        <fieldset class="fields" disabled={readonly}>
+          <LazySelect
+            value={issue.assignee ?? ''}
+            options={assigneeOptions}
+            onchange={(value) => onedit(row.node.id, { assignee: value || null })}
+          />
+        </fieldset>
       {/if}
     </td>
 
     {#if plansWithPeriods(config)}
       <td>
         {#if issue}
-          <LazySelect
-            value={issue.period ?? ''}
-            options={periodOptions}
-            onchange={(value) => onedit(row.node.id, { period: value || null })}
-          />
+          <fieldset class="fields" disabled={readonly}>
+            <LazySelect
+              value={issue.period ?? ''}
+              options={periodOptions}
+              onchange={(value) => onedit(row.node.id, { period: value || null })}
+            />
+          </fieldset>
         {/if}
       </td>
     {/if}
@@ -186,12 +199,14 @@
   {#each columns as column (column.name)}
     <td class="attribute">
       {#if config.types[row.node.type]?.attributes.some((entry) => entry.name === column.name)}
-        <AttributeField
-          attribute={column}
-          value={row.node.attributes[column.name]}
-          compact
-          onchange={(value) => onattribute(row.node.id, column.name, value)}
-        />
+        <fieldset class="fields" disabled={readonly}>
+          <AttributeField
+            attribute={column}
+            value={row.node.attributes[column.name]}
+            compact
+            onchange={(value) => onattribute(row.node.id, column.name, value)}
+          />
+        </fieldset>
       {/if}
     </td>
   {/each}
@@ -199,6 +214,7 @@
   <td class="member">
     <input
       type="checkbox"
+      disabled={readonly}
       checked={inView}
       class:undrawn={inView && !isDisplayed(canvasState)}
       title={inView
@@ -224,6 +240,7 @@
             ? 'Part of this branch is hidden. Click to put the whole branch on the canvas'
             : 'Add this issue and its children to the canvas'}
         aria-label="Subtree on the canvas"
+        disabled={readonly}
         onclick={(event) => event.stopPropagation()}
         onchange={() => ontoggleMembership(row.node.id, true)}
       />
@@ -362,5 +379,13 @@
 
   .member {
     text-align: center;
+  }
+
+  .fields {
+    display: contents;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
   }
 </style>

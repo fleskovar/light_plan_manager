@@ -129,6 +129,23 @@ export function selectFromEvent(
   else selection.set([id]);
 }
 
+/**
+ * The selection after SvelteFlow reports the nodes that it shows as selected.
+ *
+ * SvelteFlow reports only the nodes that the canvas draws. It also reports
+ * after the canvas deselects a node itself, for example when a row of the
+ * table selects a hidden document. So each id of `current` that the canvas
+ * does not draw stays in the selection, and the reported nodes join it.
+ * A click on the empty canvas clears the selection through `onpaneclick`.
+ */
+export function flowSelection(
+  current: readonly string[],
+  drawn: ReadonlySet<string>,
+  reported: readonly string[],
+): string[] {
+  return [...current.filter((id) => !drawn.has(id)), ...reported];
+}
+
 // ---------------------------------------------------------------------------
 // Double-click
 // ---------------------------------------------------------------------------

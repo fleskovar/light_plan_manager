@@ -18,6 +18,8 @@
   import { useWorkspace } from '$lib/workspace/workspace.svelte.js';
   import { useRemoteState } from '$features/drawer/remote/remote.svelte.js';
   import DraftCard from './DraftCard.svelte';
+  import GhostCard from './GhostCard.svelte';
+  import { ghostPlacement, ghostReason, ghostView, needsGhost } from './ghost.js';
   import { cleanTitle, provideCanvasEditing } from './editing.js';
   import DependencyEdge from './edges/DependencyEdge.svelte';
   import { CanvasGraph, provideCanvasGraph } from './graph.svelte.js';
@@ -30,7 +32,7 @@
   import LevelBar from './LevelBar.svelte';
   import CanvasSearch from './CanvasSearch.svelte';
   import { openAncestors } from './reveal.js';
-  import { searchHits, targetNodes, targetRect, travelZoom } from './search.js';
+  import { focusZoom, searchHits, targetNodes, targetRect, travelZoom, type Rect } from './search.js';
   import { workspaceVisibility } from './visibility.js';
   import { hierarchyLevels } from '$lib/board/levels.js';
   import {
@@ -48,6 +50,7 @@
     createDoubleClickHandler,
     createDragHandlers,
     finishRename,
+    flowSelection,
     handleRosterDrop,
     isPaneTarget,
     nextDraft,
@@ -68,6 +71,10 @@
    * and a new item becomes its child. In edit mode a double-click on the empty
    * canvas opens the card of a new item. A double-click on a node enters the
    * node when it can hold children, and opens its title field when it cannot.
+   *
+   * A request to focus a document that the canvas does not draw (a click on
+   * a row of the table, for example) draws a ghost of the document beside
+   * its nearest drawn ancestor. @see ./ghost.ts
    */
   interface Props {
     /** Exposed so a keyboard shortcut in the shell can trigger the layout. */
@@ -307,18 +314,24 @@
    * badge. The camera reads the positions in `graph.nodes`, because the
    * `fitView` of SvelteFlow skips a node that it has not measured, and with
    * `onlyRenderVisibleElements` a node off screen is not measured.
+   *
+   * `zoomFor` picks the zoom: `travelZoom` for the quick search, and
+   * `focusZoom` for a focus request, which draws the target larger.
    */
-  function travelTo(id: string): void {
+  function travelTo(id: string, zoomFor: typeof travelZoom = travelZoom): void {
     const rect = targetRect(graph.nodes, id);
     if (!rect) {
       workspace.notify('info', `The canvas does not draw ${id}.`);
       return;
     }
+    void centreOn(rect, zoomFor).then(() => pulse(id));
+  }
+
+  /** Centre the camera on `rect`, at the zoom that `zoomFor` gives for the size of the canvas. */
+  function centreOn(rect: Rect, zoomFor: typeof travelZoom): Promise<boolean> {
     const box = canvasElement?.getBoundingClientRect();
-    const zoom = box ? travelZoom(rect, box) : 1;
-    void flow
-      .setCenter(rect.x + rect.width / 2, rect.y + rect.height / 2, { zoom, duration: 320 })
-      .then(() => pulse(id));
+    const zoom = box ? zoomFor(rect, box) : 1;
+    return flow.setCenter(rect.x + rect.width / 2, rect.y + rect.height / 2, { zoom, duration: 320 });
   }
 
   /**
@@ -339,6 +352,46 @@
         once: true,
       });
     }
+  }
+
+  // -- Ghost ----------------------------------------------------------------
+
+  /**
+   * The ghost of a hidden document, or null. The ghost stays while the
+   * selection holds its document as the primary item and the canvas does
+   * not draw the document. It writes nothing to the view.
+   */
+  let ghost = $state<{ id: string; position: { x: number; y: number }; anchor: string | null } | null>(null);
+  /** How the canvas shows the document of the ghost now. Computed only while there is a ghost. */
+  const ghostState = $derived(
+    ghost && workspace.ready ? (workspaceVisibility(workspace).get(ghost.id) ?? 'absent') : null,
+  );
+  const ghostNode = $derived(
+    ghost && ghostState && needsGhost(ghostState) ? (workspace.node(ghost.id) ?? null) : null,
+  );
+
+  // Another selection, an empty selection or a drawn document removes the ghost.
+  $effect(() => {
+    if (!ghost) return;
+    if (workspace.selection.primary !== ghost.id || !ghostNode) untrack(() => (ghost = null));
+  });
+
+  /** Draw the ghost of `id`, and move the camera close to it. */
+  function showGhost(id: string): void {
+    const placement = ghostPlacement(graph.nodes, workspace.nodes, id, visibleCentre());
+    ghost = { id, ...placement };
+    void centreOn(ghostView(placement.position, null), focusZoom);
+  }
+
+  /**
+   * Move the camera close to `id` after a focus request: to its node or
+   * frame, to the nodes that carry it as a badge, or to its ghost. The zoom
+   * is `focusZoom` in each case, so the target is drawn large.
+   */
+  function travelToFocus(id: string): void {
+    const state = workspaceVisibility(workspace).get(id) ?? 'absent';
+    if (needsGhost(state)) showGhost(id);
+    else travelTo(id, focusZoom);
   }
 
   // -- Drag -----------------------------------------------------------------
@@ -436,9 +489,7 @@
       // SvelteFlow only with the next render, and a fit to a node that
       // SvelteFlow does not know moves nothing. A node that stays off screen
       // is not drawn, and its title field never opens.
-      requestAnimationFrame(() => {
-        void flow.fitView({ nodes: [{ id }], duration: 320, maxZoom: 1.3, padding: 0.6 });
-      });
+      requestAnimationFrame(() => travelToFocus(id));
     });
   });
 
@@ -446,8 +497,10 @@
    * After the active item changes, the canvas fits the new content. A
    * pending travel goes to its node. When the canvas went up a level or back
    * to read mode, the item that was active is now a frame on the canvas, and
-   * the canvas goes to that frame. In any other case it fits everything. The
-   * fit waits one frame, so SvelteFlow has the nodes of the sync.
+   * the canvas goes to that frame. A pending travel to a document that the
+   * canvas still does not draw shows its ghost. In any other case it fits
+   * everything. The fit waits one frame, so SvelteFlow has the nodes of the
+   * sync.
    */
   let travelAfterScope: string | null = null;
   let previousScope: string | null | undefined;
@@ -458,10 +511,13 @@
       previousScope = scope;
       if (before === undefined || before === scope) return;
       draft = null;
-      const target = travelAfterScope ?? before;
+      const focused = travelAfterScope;
+      const target = focused ?? before;
       travelAfterScope = null;
       requestAnimationFrame(() => {
-        if (target && graph.nodes.some((node) => node.id === target)) {
+        if (focused && workspace.selection.primary === focused) {
+          travelToFocus(focused);
+        } else if (target && graph.nodes.some((node) => node.id === target)) {
           void flow.fitView({ nodes: [{ id: target }], duration: 320, maxZoom: 1.1, padding: 0.4 });
         } else {
           void flow.fitView({ duration: 320, maxZoom: 1.1, padding: 0.15 });
@@ -574,7 +630,18 @@
         }),
       )}
     onconnect={({ source, target }) => addDependency(workspace, target, source)}
-    onselectionchange={({ nodes }) => workspace.selection.set(nodes.map((node) => node.id))}
+    onselectionchange={({ nodes }) =>
+      // SvelteFlow calls this inside an effect. The reads are untracked, so
+      // that effect does not depend on the selection or on the graph.
+      untrack(() =>
+        workspace.selection.set(
+          flowSelection(
+            workspace.selection.ids,
+            new Set(graph.nodes.map((node) => node.id)),
+            nodes.map((node) => node.id),
+          ),
+        ),
+      )}
   >
     <Background gap={22} patternColor="var(--border)" />
     <Controls position="bottom-left" />
@@ -585,6 +652,16 @@
       nodeColor={(node) =>
         `var(--tone-${statusTone(workspace.config, (node.data as { node: { status?: string } }).node.status ?? '')})`}
     />
+    {#if ghost && ghostNode && ghostState}
+      <GhostCard
+        node={ghostNode}
+        typeLabel={typeLabel(ghostNode.type)}
+        position={ghost.position}
+        reason={ghostReason(ghostState, ghost.anchor)}
+        onshow={() => pickSearchHit(ghostNode.id)}
+        onopen={() => openIssuePopup(ghostNode.id)}
+      />
+    {/if}
     {#if draft}
       {#key draft.serial}
         <DraftCard
