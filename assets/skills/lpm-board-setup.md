@@ -177,8 +177,8 @@ issue_types:
   status with `review: true` and `terminal: true`. Assign the gated features
   to the reviewer (a senior person or pool) and their stories to the people
   who do the work. A board that mirrors a remote must map the new status under
-  `remotes.<name>.mapping.statuses`. The guide is `docs/reviews.md` in the
-  light-plan repository.
+  `remotes.<name>.mapping.statuses`. Load `lpm-review-gates` for the full
+  setup, and `docs/reviews.md` in the light-plan repository is the reference.
 
 After any config edit:
 

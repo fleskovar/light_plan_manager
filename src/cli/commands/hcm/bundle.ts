@@ -52,7 +52,8 @@ const bundleSchema = z
 
 export type Bundle = z.infer<typeof bundleSchema>;
 
-function bundlesDir(): string {
+/** The folder of the bundle definitions and their shipped files: `assets/hcm/`. */
+export function bundlesDir(): string {
   return path.join(assetsDir(), 'hcm');
 }
 
@@ -96,17 +97,18 @@ export function loadBundles(): Bundle[] {
   });
 }
 
-interface PackageInfo {
+export interface PackageInfo {
   version: string;
   author?: string;
   homepage?: string;
+  license?: string;
 }
 
-function packageInfo(): PackageInfo {
+export function packageInfo(): PackageInfo {
   const file = path.join(assetsDir(), '..', 'package.json');
   const pkg = JSON.parse(readFileSync(file, 'utf8')) as Partial<PackageInfo>;
   if (!pkg.version) throw new BoardError(`${file} has no version`);
-  return { version: pkg.version, author: pkg.author, homepage: pkg.homepage };
+  return { version: pkg.version, author: pkg.author, homepage: pkg.homepage, license: pkg.license };
 }
 
 /**
@@ -146,7 +148,7 @@ export interface Rendered {
  * holds something other than a bundle is refused rather than emptied.
  */
 /** Every file under `dir`, relative to it, with forward slashes. */
-function filesUnder(dir: string): string[] {
+export function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter((entry) => statSync(path.join(dir, entry)).isFile())

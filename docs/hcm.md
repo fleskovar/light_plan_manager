@@ -45,6 +45,9 @@ The bundle's MCP server file starts the server as `lpm mcp`, so the agents need
 `lpm` on their PATH whichever way `init` was run. `init` warns when it is not
 there: `npm install -g light-plan` fixes it.
 
+`lpm apm` renders the same bundle definitions as APM packages for Microsoft's
+apm. [apm.md](apm.md) describes it.
+
 ## What is in the bundle
 
 `assets/hcm/light-plan.yml` declares it:
@@ -66,6 +69,12 @@ hcm install light-plan -t claude-code                    # both roles
 hcm install light-plan -t claude-code --flavor developer # lpm agent --type developer
 hcm install light-plan -t copilot --flavor pm            # lpm agent --type pm
 ```
+
+The flavor `developer` includes the review agents `lpm-reviewer` and
+`lpm-review-evidence` and the skill `lpm-reviewing`. The flavor `pm` includes
+the skill `lpm-review-gates`, which sets the review gate up. A reviewer is a
+developer with the review agents, so the bundle declares no separate flavor
+for reviews.
 
 ## Design
 

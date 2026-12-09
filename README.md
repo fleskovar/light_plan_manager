@@ -97,7 +97,8 @@ hcm update light-plan                                  # after re-running lpm hc
 (`developer` or `pm`). The MCP server starts as `lpm mcp`, so agents need `lpm`
 on their PATH: install light-plan globally, not only through npx. Without hcm,
 [`lpm agent`](#working-with-agents) installs the same files straight into a
-project. The details are in
+project, and `lpm apm install` installs them with Microsoft's
+[apm](https://github.com/microsoft/apm) ([`docs/apm.md`](docs/apm.md)). The details are in
 [The same assets as an hcm bundle](#the-same-assets-as-an-hcm-bundle) and
 [docs/hcm.md](docs/hcm.md).
 
@@ -2898,7 +2899,7 @@ to install.
 
 ### Ready-made agents and skills
 
-The package ships two agent definitions and the `lpm` skills in [`assets/`](assets),
+The package ships four agent definitions and the `lpm` skills in [`assets/`](assets),
 and `lpm agent` installs them into a project in whatever layout your harness
 expects:
 
@@ -2927,7 +2928,12 @@ came from, and what to check when adding a target.
 `--type developer` installs the agent that picks work up, implements it and
 leaves a reviewable trail on the issue, plus the skills it needs; `--type pm`
 installs the one that writes epics, features and stories and sequences them.
-Without `--type` you get both. `--global` installs for your user account instead
+`--type developer` also installs the two review agents. `lpm-reviewer` reviews a
+feature or an epic that waits for review, and approves it or requests changes.
+`lpm-review-evidence` reads the commits, the diff and the tests of one issue and
+returns a report. The skill `lpm-reviewing` holds their procedure, and
+`lpm-review-gates`, installed with `--type pm`, sets the gate up
+([docs/reviews.md](docs/reviews.md)). Without `--type` you get both roles. `--global` installs for your user account instead
 of the project, and with neither `--project` nor `--global` you are asked.
 
 **An install never destroys what was already there.** An existing directory is
@@ -2973,6 +2979,27 @@ hook script, a config template — is a file plus a pattern that selects it.
 [`assets/README.md`](assets/README.md) is the short version and
 [`docs/harness-layouts.md`](docs/harness-layouts.md) the long one, including what
 each host's layout actually is and where that was verified from.
+
+### The same assets as an APM package
+
+If you manage agent configuration with Microsoft's
+[apm](https://github.com/microsoft/apm) (Agent Package Manager),
+`lpm apm install` renders light-plan's agents, skills, instructions and MCP
+server as an APM package in the project, then runs `apm install` on it:
+
+```bash
+lpm apm install --target claude,copilot   # every role, and again after each light-plan upgrade
+lpm apm install --type developer          # the developer and review agents only
+lpm apm uninstall                         # remove it again
+```
+
+The package lands in `.lpm-apm/<package>` and `apm.yml` records it as
+`./.lpm-apm/<package>`. Commit `apm.yml`, `apm.lock.yaml` and `.lpm-apm/`, and a
+teammate runs `apm install` to get the same files. APM has no flavors, so each
+role is a package of its own: `light-plan`, `light-plan-developer` and
+`light-plan-pm`. `lpm apm build --dir <path>` renders all three for publishing
+in a git repository. [`docs/apm.md`](docs/apm.md) has the details, including
+why the agents lose their `tools` list unless every target is `claude`.
 
 ### The same assets as an hcm bundle
 
@@ -3154,6 +3181,7 @@ still refused.
 | `lpm agent` | Install the agents, skills and MCP config into a project. `--target`, `--type`, `--project`, `--global`, `--dir`, `--name`, `--user`, `--profile`, `--read-only`, `--no-mcp`, `--force`, `--dry-run` |
 | `lpm upgrade` | Upgrade light-plan to the latest version on the npm registry. `--check` compares the versions and installs nothing |
 | `lpm hcm init` / `build` / `remove` | Register the agents, skills and MCP server as hcm bundles; render them without registering; unregister them. `--dir`, `--dev` |
+| `lpm apm install` / `uninstall` / `build` | `install` renders the APM package into `.lpm-apm/` and installs it with Microsoft's apm. `uninstall` removes it. `build` renders the packages for publishing. `--type`, `--target`, `--project`, `--dir`, `--tools` |
 
 `lpm check` exits 1 when errors remain, so it drops straight into CI or a
 pre-commit hook. Run `lpm <command> --help` for full options.

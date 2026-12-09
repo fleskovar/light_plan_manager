@@ -285,6 +285,10 @@ outcomes:
 `finish_task` refuses a gated parent while an issue inside it is open. If you
 cannot decide, flag the parent with the question that stops you.
 
+Load `lpm-reviewing` before you start a review. It tells you how to find the
+commits and the diff of each child, what to check, and how to write the review
+comment. The agents `lpm-reviewer` and `lpm-review-evidence` apply it.
+
 ## Writing comments a reviewer can act on
 
 Load `lpm-writing` before you write a comment. It has the style rules and a
@@ -321,6 +325,8 @@ verified**, **what is still open**.
 
 ```markdown
 ## What changed
+Commits: a1b2c3d, e4f5a6b (branch `fix/cache-path`)
+
 - `src/core/cache.ts:88` — normalise the path before the lookup
 - `test/cache.test.ts` — case for `./a` vs `a`
 

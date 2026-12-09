@@ -1287,6 +1287,13 @@ Things to keep true here:
   is a cache npm clears. The version comes from `package.json`, so the bundle
   cannot drift from the release. hcm is run as a command, never imported, and
   never from an install hook.
+- **An APM package is rendered from the same bundle definitions.**
+  `src/cli/commands/apm/package.ts` reads `assets/hcm/<name>.yml` and its shipped
+  folder, and writes `apm.yml` and `.apm/` with the places that APM fixes. A
+  new asset kind or a new shipped file needs a place there, or the render
+  stops with an error. `lpm apm install` renders into `<project>/.lpm-apm/`,
+  because `apm.yml` records the path and every clone must resolve it. apm is
+  run as a command. See `docs/apm.md`.
 - **An install never destroys what was there.** `install.ts` adds to a directory,
   merges a JSON config leaving its other keys alone, and replaces a delimited
   block in place rather than appending a second one. Only a byte-identical file
@@ -2197,7 +2204,10 @@ the parent's `help` string rather than adding an unreachable one.
   those directories is enough. Then regenerate this repo's `.claude/`.
 - **New non-markdown asset** (a script, a JSON template): put it under `assets/`
   and add a rule with **no** `frontmatter:`, which copies it byte for byte.
-  `{path}` in `to:` mirrors a whole subtree.
+  `{path}` in `to:` mirrors a whole subtree. When a rule in
+  `assets/hcm/<name>.yml` selects the asset, `lpm apm` stops with an error
+  until `apmPlace` in `src/cli/commands/apm/package.ts` gives the kind a
+  place in the APM package (see `docs/apm.md`).
 - **New `lpm agent --target`**: one file, `assets/harnesses/<name>.yml`. No
   TypeScript. Check it with `lpm agent --list` and `--dry-run`, add a case to
   `test/agent.test.ts`, and document the layout in `docs/harness-layouts.md`

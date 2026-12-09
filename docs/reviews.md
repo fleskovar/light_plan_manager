@@ -269,6 +269,27 @@ type skips this roll-up, so its sequence does not change.
 A review step adds no effort to the total, because the effort of a feature
 estimates its stories.
 
+## Agents and skills
+
+The agent assets in `assets/` teach the gate to agents. `lpm agent` and the hcm
+bundle install them.
+
+| Asset | Role | Contents |
+| --- | --- | --- |
+| `skills/lpm-review-gates.md` | `pm` | The configuration, `lpm board update`, routing of reviews and work, the review brief, remote mappings and the agent runner. |
+| `skills/lpm-reviewing.md` | `developer` | How to claim a review, find the commits and diffs of each child, check the parent, and approve or request changes. |
+| `agents/lpm-reviewer.md` | `developer` | A reviewer that decides and records the decision. It has no tool that edits files. |
+| `agents/lpm-review-evidence.md` | `developer` | A collector that reads the evidence of one issue and returns a report. It has no tool that writes to the board. |
+
+The skills find the commits of an issue in four sources, in this order: the
+SHAs in the handover note or in an attribute such as `commit`, the commit
+messages that `lpm queue agent --commit` writes (`<id>: <title>`), the history
+of the files in `related_files`, and the time window from the claim in the
+activity log to the handover note. The activity log records the claim but not
+the finish. A run file in `runs/<id>/` of the board folder holds no SHA.
+
+Update these four assets when the gate, the review brief or the runner changes.
+
 ## Design decisions
 
 - **The parent itself is gated.** A board can also express a review as an
@@ -286,6 +307,11 @@ estimates its stories.
 
 ## Known issues
 
+- `lpm move <id> --status <terminal>` closes a gated parent over open issues,
+  because it skips `assertReviewClosable`. The roll-up can then move a gated
+  grandparent to the waiting status while issues deep inside it are open.
+  `lpm check` then reports the grandparent twice: as a parent to reopen, and as
+  a review without an assignee. `lpm check --fix` reopens both parents.
 - `retypeNode` does not run the roll-up. A parent that changes to a gated type
   keeps its status until a child changes or `lpm check --fix` runs.
 - The action trigger `when: { source: self, status: [done] }` on a gated

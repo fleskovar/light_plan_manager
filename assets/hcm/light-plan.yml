@@ -12,14 +12,19 @@
 #   context/<context>.md   the pointer block `lpm agent` writes for Copilot,
 #                          listing what every flavor installs
 #
+# `lpm apm` renders the same definition as APM packages (docs/apm.md). It
+# reads name, description, context, the `files` rules and light-plan/, and
+# puts each asset where APM wants it: `files` decides what, not where.
+#
 # Copied byte for byte from the folder of the same name, light-plan/, because
 # they belong to this bundle and to no harness:
 #   mcp/light-plan.json    the light-plan MCP server, started as `lpm mcp`
 
 name: light-plan
 description: >-
-  Plan and work a light-plan board (.lpm): the lpm skills, the planner and
-  developer agents, and the light-plan MCP server. Needs the lpm CLI.
+  Plan and work a light-plan board (.lpm): the lpm skills, the planner,
+  developer and reviewer agents, and the light-plan MCP server. Needs the lpm
+  CLI.
 tags: [light-plan, lpm, planning, issue-tracker, mcp]
 
 # The roles `lpm agent --type` installs, under hcm's name for the same idea.
@@ -27,8 +32,10 @@ tags: [light-plan, lpm, planning, issue-tracker, mcp]
 flavors:
   developer: >-
     Pick work up off the board, implement it and leave a reviewable trail.
+    Review the features and epics that wait for review.
   pm: >-
-    Write epics, features and stories, sequence them and set the board up.
+    Write epics, features and stories, sequence them and set the board up,
+    including the review gates on features and epics.
 
 context: 10-light-plan
 

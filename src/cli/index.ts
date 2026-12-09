@@ -4,6 +4,7 @@ import { enableAutoActions, findBoardPaths, recordProjectQuietly } from '../core
 import * as actions from './commands/actions.js';
 import { describeAutoRun } from './commands/actions.js';
 import * as agent from './commands/agent/index.js';
+import * as apm from './commands/apm/index.js';
 import * as check from './commands/check.js';
 import * as comment from './commands/comment.js';
 import * as config from './commands/config.js';
@@ -90,6 +91,7 @@ const commands: Record<string, Command> = {
   mcp,
   agent,
   hcm,
+  apm,
   upgrade,
   board,
 };
@@ -167,6 +169,7 @@ const summaries: Record<string, string> = {
   mcp: 'Serve the board to AI agents over MCP',
   agent: 'Install the light-plan agents and skills into a project',
   hcm: 'Register the agents and skills as hcm bundles, for every project',
+  apm: "Install the agents, skills and MCP server with Microsoft's apm",
   upgrade: 'Upgrade light-plan to the latest version on the npm registry',
   board: 'Bring the board up to the built-in template of the installed light-plan',
 };

@@ -449,6 +449,14 @@ and for several agents. Then split the work by who can do it:
 | AI Agent | Implementation an agent can finish alone: stories, bugs, tests, sub-tasks, spikes |
 | Human Supervisor | A decision, an approval, a `review` gate, anything needing credentials, money, legal sign-off or access an agent does not have |
 
+**Assign every gated parent to its reviewer.** On a board where a type sets
+`rollup: review` in `.lpm/config.yml`, a parent of that type waits for review
+when its issues are finished. The queue offers that review to the assignee of
+the parent only. Assign the feature or epic to the reviewer (a senior person, a
+senior pool or the supervisor) and the stories inside it to the people who do
+the work. `check_board` warns about a review without an assignee. Load
+`lpm-review-gates` to turn the gate on or to route reviews.
+
 A ticket that needs a human answer before an agent can build it is **two
 tickets**: the decision, assigned to the supervisor, and the work, assigned to the
 agent and depending on the decision. That way the agent's queue never offers work

@@ -28,9 +28,21 @@ A board created from an older template gets the change with
 
 ### Other changes
 
+- `lpm apm install` installs the agents, skills, instructions and MCP server
+  with Microsoft's apm (Agent Package Manager). It renders an APM package into
+  `.lpm-apm/` of the project and runs `apm install` on it. `lpm apm uninstall`
+  removes it, and `lpm apm build --dir` renders the packages for publishing.
+  See [docs/apm.md](docs/apm.md).
+
 - `lpm board update` shows the template changes since the board's version,
   asks, and writes them. `lpm init` records the template and the version in
   the key `board_template`.
+- Review agents and skills. `lpm agent --type developer` and the hcm flavor
+  `developer` install the agents `lpm-reviewer` and `lpm-review-evidence` and
+  the skill `lpm-reviewing`. They tell an agent how to find the commits and
+  diffs of each child, check the parent, and approve it or request changes.
+  The flavor `pm` installs the skill `lpm-review-gates`, which sets the gate
+  up. Run `hcm update light-plan` or `lpm agent` again to get them.
 - Actions: a file `_actions.md` beside an issue holds commands and prompts
   that fire once when a condition on the board holds. See
   [docs/actions.md](docs/actions.md).

@@ -298,8 +298,17 @@ the brief with `get_instructions`, and check each child against the
 requirements of the parent. Approve with `finish_task` and a comment that says
 what you checked. To request changes, create one child issue under the parent
 for each change, comment on the parent with the new ids, and do not call
-`finish_task`. The skill `lpm-delivery` (section "Work a review") has the
-details.
+`finish_task`. The skill `lpm-reviewing` has the procedure: the evidence to
+collect, the checks and the review comment. When your host can start the
+`lpm-reviewer` agent, give the review to it.
+
+Your handover note is the first evidence that the reviewer reads. Name the
+commit SHAs or the branch, the test command and its result in the note. A
+reviewer who must search the history for your commits loses time and can miss
+one.
+When the type of the issue declares an attribute for the commit, for example
+`commit` on a scrum `user_story`, set it too:
+`update_document { id, attributes: { commit: "<sha>" } }`.
 
 `finish_task` takes the comment in the same call — use that, so the note and the
 status change land together.
@@ -382,6 +391,8 @@ Assumptions: <anything you inferred that the issue did not say — these are wha
 
 ```markdown
 ## What changed
+Commits: a1b2c3d, e4f5a6b (branch `fix/cache-path`)
+
 - `src/core/cache.ts:88` — normalise the path before the lookup
 - `src/core/index.ts` — export `normalisePath`
 - `test/cache.test.ts` — case for `./a` vs `a`
