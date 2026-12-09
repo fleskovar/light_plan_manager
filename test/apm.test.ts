@@ -124,6 +124,7 @@ describe('lpm apm', () => {
     expect(readdirSync(instructions).sort()).toEqual([
       '10-light-plan.instructions.md',
       '20-log-work.instructions.md',
+      '30-keep-current.instructions.md',
     ]);
 
     const log = path.join(instructions, '20-log-work.instructions.md');

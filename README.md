@@ -2043,6 +2043,13 @@ The update has four parts:
 The update never moves an issue. When it gates a parent whose children are
 finished, the plan lists the parent, and `lpm check --fix` moves it to review.
 
+The update keeps the `body` template of each existing issue type. The skill
+`lpm-upgrade`, which `lpm agent`, the hcm bundle and the APM package install,
+tells an agent how to compare the board with a new board of the current
+template and copy the parts that the team wants. The skill also covers
+`lpm upgrade`, the refresh of the agent files and a checklist of the features
+that a project can turn on.
+
 `lpm init` writes the key `board_template` in `.lpm/config.yml` for a built-in
 template:
 

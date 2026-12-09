@@ -82,8 +82,10 @@ release notes that it prints. Write only after the person agrees: the update
 changes the shared config. `lpm init` records the template and the version in
 the key `board_template`. A board without the key is matched by its issue
 types, and `--template <name>` names the template when nothing matches. The
-update keeps a starter layout that a person edited. See
-`docs/board-updates.md` in the light-plan repository.
+update keeps a starter layout that a person edited. Load `lpm-upgrade` for the
+whole upgrade: the package, the agent files, the board, and the changes that
+the update does not copy. See `docs/board-updates.md` in the light-plan
+repository.
 
 ## `.lpm/config.yml`
 

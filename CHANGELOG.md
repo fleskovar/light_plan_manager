@@ -33,7 +33,12 @@ A board created from an older template gets the change with
   `.lpm-apm/` of the project and runs `apm install` on it. `lpm apm uninstall`
   removes it, and `lpm apm build --dir` renders the packages for publishing.
   See [docs/apm.md](docs/apm.md).
-
+- The skill `lpm-upgrade` ships in `lpm agent`, the hcm bundle and the APM
+  package. It tells an agent how to upgrade lpm, refresh the agent files,
+  update the board, adopt new issue types and body templates, and turn on the
+  features that fit the project. The hcm bundle and the APM package also carry
+  the context file `30-keep-current.md`, which tells the agent when to load
+  the skill.
 - `lpm board update` shows the template changes since the board's version,
   asks, and writes them. `lpm init` records the template and the version in
   the key `board_template`.

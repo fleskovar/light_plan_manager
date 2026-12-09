@@ -1,6 +1,6 @@
 ---
 name: lpm
-description: How to drive a light-plan board — the `lpm` CLI and the light-plan MCP server. Load this whenever a task involves a `.lpm` folder, the `lpm` command, a light-plan board, or the light-plan MCP tools (board_overview, next_tasks, create_document, …); when asked to read, populate, work or fix a board; or when a repository turns out to contain a `.lpm` directory and you need to know what it is. Start here, then load lpm-board-setup, lpm-planning, lpm-delivery or lpm-board-health for the specific job, lpm-tdd for a test-driven plan, lpm-review-gates to make features and epics wait for a review, lpm-reviewing to conduct one, and lpm-writing before you write anything on the board (lpm-writing-items for the body of each type, lpm-writing-reviews for a review request, lpm-consultations for a set of questions to a senior developer or engineer), and lpm-actions before you add, run or reset an action (a command or a prompt that a change on the board fires).
+description: How to drive a light-plan board — the `lpm` CLI and the light-plan MCP server. Load this whenever a task involves a `.lpm` folder, the `lpm` command, a light-plan board, or the light-plan MCP tools (board_overview, next_tasks, create_document, …); when asked to read, populate, work or fix a board; or when a repository turns out to contain a `.lpm` directory and you need to know what it is. Start here, then load lpm-board-setup, lpm-planning, lpm-delivery or lpm-board-health for the specific job, lpm-tdd for a test-driven plan, lpm-review-gates to make features and epics wait for a review, lpm-reviewing to conduct one, lpm-upgrade after an upgrade, and lpm-writing before you write anything on the board (lpm-writing-items for the body of each type, lpm-writing-reviews for a review request, lpm-consultations for a set of questions to a senior developer or engineer), and lpm-actions before you add, run or reset an action (a command or a prompt that a change on the board fires).
 roles:
   - developer
   - pm
@@ -14,7 +14,7 @@ body). It is versioned with git, has no server and no database, and is driven
 three ways that all produce the same board: the `lpm` CLI, an MCP server for
 agents, and a web app (`lpm ui`).
 
-This skill is the orientation and the map. Seventeen companions cover the jobs:
+This skill is the orientation and the map. Eighteen companions cover the jobs:
 
 | Skill | Load it when |
 | --- | --- |
@@ -24,6 +24,7 @@ This skill is the orientation and the map. Seventeen companions cover the jobs:
 | `lpm-delivery` | picking work up, recording progress, closing issues |
 | `lpm-reviewing` | reviewing a feature or an epic that `next_tasks` offers with `stage: "review"`: the evidence (commits, diffs, runs, tests), the checks, and the approve or request-changes decision |
 | `lpm-review-gates` | making a type wait for review before it closes (`rollup: review`), `lpm board update`, routing reviews to senior people, the review brief in `.lpm/templates/review/` |
+| `lpm-upgrade` | upgrading lpm, refreshing the agent files, `lpm board update`, adopting new issue types and body templates, and a checklist of the features a project can turn on |
 | `lpm-board-health` | `lpm check`, repairing a board, "why is nobody offered work", publishing |
 | `lpm-central-store` | a board whose documents are in a central store (`.lpm/config.yml` holds only `store:`), `lpm store`, `lpm projects`, `lpm set central_store`, or an error about a board pointer |
 | `lpm-writing` | how to write titles, bodies and comments: plain technical English for engineers. **Load it before you write anything on a board** |

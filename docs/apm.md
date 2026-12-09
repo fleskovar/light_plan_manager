@@ -61,6 +61,7 @@ the bundle `light-plan`. The package folder holds these files:
 | `.apm/skills/<name>/SKILL.md` | `assets/skills/<name>.md` | `.claude/skills/<name>/SKILL.md` | `.agents/skills/<name>/SKILL.md` |
 | `.apm/instructions/10-light-plan.instructions.md` | generated: the list of the installed agents and skills | `.claude/rules/10-light-plan.md` | `.github/instructions/10-light-plan.instructions.md` |
 | `.apm/instructions/20-log-work.instructions.md` | `assets/hcm/light-plan/context/20-log-work.md` | `.claude/rules/20-log-work.md` | `.github/instructions/20-log-work.instructions.md` |
+| `.apm/instructions/30-keep-current.instructions.md` | `assets/hcm/light-plan/context/30-keep-current.md` | `.claude/rules/30-keep-current.md` | `.github/instructions/30-keep-current.instructions.md` |
 
 The deployed paths are the ones that apm 0.39.1 wrote in a test project. The
 other targets of apm have their own paths. `apm targets` and the targets matrix

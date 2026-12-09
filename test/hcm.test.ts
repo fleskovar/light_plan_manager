@@ -86,6 +86,16 @@ describe('lpm hcm', () => {
     expect(rendered.toString('utf8')).toContain('even when the user does not ask for it');
   });
 
+  it('ships the upgrade context, copied byte for byte', () => {
+    const dir = tmp();
+    renderBundles(dir);
+    const shipped = readFileSync(new URL('../assets/hcm/light-plan/context/30-keep-current.md', import.meta.url));
+    const rendered = readFileSync(path.join(dir, 'light-plan', 'context', '30-keep-current.md'));
+
+    expect(rendered.equals(shipped)).toBe(true);
+    expect(rendered.toString('utf8')).toContain('`lpm-upgrade`');
+  });
+
   it('ships the MCP server file, copied byte for byte', () => {
     const dir = tmp();
     renderBundles(dir);

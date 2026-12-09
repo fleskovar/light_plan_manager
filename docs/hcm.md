@@ -58,6 +58,7 @@ apm. [apm.md](apm.md) describes it.
 | `skills/<name>/SKILL.md` | `assets/skills/<name>.md` — `description` |
 | `context/10-light-plan.md` | the pointer block `lpm agent` writes for Copilot, listing the assets every flavor installs |
 | `context/20-log-work.md` | `assets/hcm/light-plan/context/20-log-work.md`, copied byte for byte. It tells the agent to log each piece of development work as an issue on the board, even when the user does not ask, so that the board stays the source of truth. |
+| `context/30-keep-current.md` | `assets/hcm/light-plan/context/30-keep-current.md`, copied byte for byte. It tells the agent when to load the skill `lpm-upgrade`, and to run the check form of `lpm upgrade` and `lpm board update` before it writes. |
 | `mcp/light-plan.json` | `assets/hcm/light-plan/mcp/light-plan.json`, copied byte for byte — the `light-plan` server, started as `lpm mcp` |
 | `hcm.yaml` | the mapping's `description`, `tags`, `flavors`; the package's `version`, `author`, `homepage` |
 
@@ -87,7 +88,7 @@ package: the version, so the bundle cannot claim a different release.
 
 **What belongs to one bundle ships as a file.** A file that belongs to a bundle
 and to no harness sits in `assets/hcm/<name>/`, and the render copies it into
-the bundle byte for byte. The MCP server file and the context file `20-log-work.md` are the ones there now. The MCP server file is a
+the bundle byte for byte. The MCP server file and the context files `20-log-work.md` and `30-keep-current.md` are the ones there now. The MCP server file is a
 file, not generated, so it can be read in the package, and it names `lpm`
 rather than a path on one machine, as an hcm bundle should. Its name is the
 server name, `light-plan`, which is also the prefix of every MCP tool in the
