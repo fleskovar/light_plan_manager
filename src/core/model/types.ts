@@ -312,10 +312,19 @@ export interface BoardConfig {
   /**
    * The ids of the issues that the queue does not offer, as the key
    * `queue_excluded` holds them. An empty list when the key is absent. An
-   * excluded issue also excludes every issue inside it. Read it with
-   * `queueExcludedOf`. `operations/queue-excluded.ts` writes it.
+   * excluded issue also excludes every issue inside it, except the issues
+   * that `queue_included` holds. Read it with `queueExcludedOf`.
+   * `operations/queue-excluded.ts` writes it.
    */
   queue_excluded: string[];
+
+  /**
+   * The ids of the issues that the queue offers although an ancestor is
+   * excluded, as the key `queue_included` holds them. An empty list when the
+   * key is absent. Read it with `queueIncludedOf`.
+   * `operations/queue-excluded.ts` writes it.
+   */
+  queue_included: string[];
 
   /**
    * The built-in template that the board started from, and the light-plan

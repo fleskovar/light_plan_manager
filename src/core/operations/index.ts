@@ -9,8 +9,8 @@
  * profile they run under (profile). `planning` switches the board between
  * planning with its periods and working as one queue — a config edit, never a
  * document edit. `experimental` writes the key that shows the unfinished
- * features, in the same way. `queue-excluded` writes the key that lists the
- * issues the queue does not offer, in the same way. `config-edit` changes the types, the statuses and the
+ * features, in the same way. `queue-excluded` writes the two keys that choose
+ * the issues the queue offers, in the same way. `config-edit` changes the types, the statuses and the
  * attributes that `.lpm/config.yml` declares, and rewrites every document that
  * holds a renamed name. `library` adds, edits and deletes the markdown
  * documents in `.lpm/library/`, under the same lock. `worktree` links a git

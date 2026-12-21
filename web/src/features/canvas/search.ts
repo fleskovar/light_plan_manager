@@ -1,4 +1,5 @@
 import type { ConfigDto, NodeKind } from '$shared';
+import { idSerial } from '$lib/board/selectors.js';
 import type { WorkingNodes } from '$lib/board/working.js';
 import { VISIBILITY_RANK, type CanvasVisibility } from './visibility.js';
 
@@ -44,7 +45,7 @@ export const SEARCH_LIMIT = 8;
  *
  * | Score | Match |
  * | --- | --- |
- * | 0 | The id equals the query. |
+ * | 0 | The id equals the query, or the query is the number of the id: `12` for `LP-12`. |
  * | 1 | The id starts with the query. |
  * | 2 | The title starts with the query, or a word of the title does. |
  * | 3 | The id or the title contains the query. |
@@ -61,6 +62,7 @@ export function matchScore(id: string, title: string, query: string): number | n
   if (!words.every((word) => lowId.includes(word) || lowTitle.includes(word))) return null;
 
   if (lowId === needle) return 0;
+  if (/^\d+$/.test(needle) && idSerial(id) === Number(needle)) return 0;
   if (lowId.startsWith(needle)) return 1;
   if (lowTitle.startsWith(needle) || lowTitle.includes(` ${needle}`)) return 2;
   if (lowId.includes(needle) || lowTitle.includes(needle)) return 3;

@@ -3,8 +3,9 @@ import {
   findResource,
   planningOf,
   queueExcludedOf,
+  queueIncludedOf,
   setPlanning,
-  setQueueExcluded,
+  setQueueScope,
   simulateQueue,
 } from '../../core/index.js';
 import type { Planning, QueueSequenceDto } from '../../shared/index.js';
@@ -28,10 +29,12 @@ import type { Router } from '../http/router.js';
  * is board config, not a change to the plan, and `setPlanning` touches no
  * document.
  *
- * `PUT /api/queue/excluded` replaces the list of issues that the queue does not
- * offer. The body is `{ "ids": ["LP-3", "LP-9"] }`. `setQueueExcluded` writes
- * the list to the key `queue_excluded` in `.lpm/config.yml`, and touches no
- * document. The response holds the list in force afterwards.
+ * `PUT /api/queue/excluded` replaces the lists that choose what the queue
+ * offers. The body is `{ "ids": ["LP-3"], "included": ["LP-9"] }`.
+ * `setQueueScope` writes `ids` to the key `queue_excluded` and `included` to the
+ * key `queue_included` in `.lpm/config.yml`, and touches no document. Without
+ * `included`, the stored exceptions stay. The response holds the lists in force
+ * afterwards.
  */
 export function planningRoutes(router: Router, paths: BoardPaths): void {
   router.get('/api/queue', ({ res, query }) => {
@@ -57,14 +60,26 @@ export function planningRoutes(router: Router, paths: BoardPaths): void {
   });
 
   router.put('/api/queue/excluded', async ({ req, res }) => {
-    const body = await readJson<{ ids?: unknown }>(req);
-    const ids = body.ids;
-    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
-      throw new HttpError(400, 'ids must be a list of issue ids');
+    const body = await readJson<{ ids?: unknown; included?: unknown }>(req);
+    const { ids, included } = body;
+    if (!isIdList(ids)) throw new HttpError(400, 'ids must be a list of issue ids');
+    if (included !== undefined && !isIdList(included)) {
+      throw new HttpError(400, 'included must be a list of issue ids');
     }
     pullBeforeWrite(paths);
-    const result = setQueueExcluded(paths, ids);
-    const queueExcluded = [...queueExcludedOf(readBoard(paths).config)];
-    sendJson(res, 200, { queueExcluded, changed: result.changed });
+    const result = setQueueScope(paths, {
+      excluded: ids,
+      included: included ?? queueIncludedOf(readBoard(paths).config),
+    });
+    const { config } = readBoard(paths);
+    sendJson(res, 200, {
+      queueExcluded: [...queueExcludedOf(config)],
+      queueIncluded: [...queueIncludedOf(config)],
+      changed: result.changed,
+    });
   });
+}
+
+function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === 'string');
 }

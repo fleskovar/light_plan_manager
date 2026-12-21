@@ -1,18 +1,15 @@
 <script lang="ts">
-  import { useShell } from '$lib/app/shell.svelte.js';
-  import { usePreferences } from '$lib/app/preferences.svelte.js';
-  import { useTabs } from '$lib/app/tabs.svelte.js';
   import MenuBar from '$lib/ui/menu/MenuBar.svelte';
-  import { usePool } from '$lib/workspace/pool.svelte.js';
-  import { useWorkspace } from '$lib/workspace/workspace.svelte.js';
+  import { useMenuBarContext } from './context.js';
   import { barMenus, openLibrary } from './menus.js';
   import ModeSwitch from './ModeSwitch.svelte';
 
   /**
    * The top bar, in two rows. The first row holds the name of the board on
    * the left. On the right it holds the Library button, which opens the
-   * Library page in its own window, the Shortcuts button, which opens the list
-   * of shortcuts, how far behind `.lpm` the active view is,
+   * Library page in its own window, the Commands button, which opens the
+   * command bar, the Shortcuts button, which opens the list of shortcuts, how
+   * far behind `.lpm` the active view is,
    * and the switch between read mode and edit mode. The second row holds the
    * menu bar (File, Edit, View, Help). The component also sets the title of
    * the browser window to the name of the board.
@@ -33,11 +30,8 @@
 
   let { arrange }: Props = $props();
 
-  const workspace = useWorkspace();
-  const shell = useShell();
-  const preferences = usePreferences();
-  const tabs = useTabs();
-  const pool = usePool();
+  const context = useMenuBarContext(() => arrange());
+  const { workspace, shell, tabs } = context;
 
   const statusLabel = $derived(
     workspace.status === 'pushing'
@@ -53,16 +47,7 @@
               : 'Up to date',
   );
 
-  const menus = $derived(
-    barMenus({
-      tabs,
-      shell,
-      workspace,
-      workspaceOf: (id) => pool.get(id),
-      preferences,
-      arrange: () => arrange(),
-    }),
-  );
+  const menus = $derived(barMenus(context));
 </script>
 
 <!-- The window title is the name of the board, so a reader with several
@@ -88,6 +73,14 @@
         onclick={() => openLibrary({ tabs, workspace }, null)}
       >
         Library
+      </button>
+      <button
+        type="button"
+        class="library"
+        title="Run a command by its name, or find a ticket by its id or its title (Space)"
+        onclick={() => (shell.paletteOpen = true)}
+      >
+        Commands
       </button>
       <button
         type="button"

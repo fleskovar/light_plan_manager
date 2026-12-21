@@ -6,12 +6,13 @@
   import { Shell, provideShell } from '$lib/app/shell.svelte.js';
   import { provideNodeLinks } from '$lib/ui/node-links.js';
   import { useTabs } from '$lib/app/tabs.svelte.js';
-  import { findBinding, isTyping } from '$lib/shortcuts/bindings.js';
+  import { findBinding, isPlainSpace, isTyping, keepsSpace } from '$lib/shortcuts/bindings.js';
   import Button from '$lib/ui/Button.svelte';
   import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte';
   import ContextMenu from '$lib/ui/menu/ContextMenu.svelte';
   import Notices from '$lib/ui/Notices.svelte';
   import ReadinessDialog from '$features/drawer/remote/ReadinessDialog.svelte';
+  import { overlayOpen } from '$lib/ui/overlays.js';
   import { paneFit } from '$lib/ui/scale.js';
   import Splitter from '$lib/ui/Splitter.svelte';
   import { api } from '$lib/api/client.js';
@@ -20,6 +21,7 @@
   import ShortcutsDialog from '$features/commandbar/ShortcutsDialog.svelte';
   import ViewDialog from '$features/commandbar/ViewDialog.svelte';
   import ViewTabs from '$features/commandbar/ViewTabs.svelte';
+  import CommandPalette from '$features/palette/CommandPalette.svelte';
   import OverviewDialog from '$features/overview/OverviewDialog.svelte';
   import Drawer from '$features/drawer/Drawer.svelte';
   import QueuePanel from '$features/queue/QueuePanel.svelte';
@@ -254,7 +256,8 @@
     // Every binding acts on the open view, and a view that still loads has none.
     if (!workspace.ready || isTyping(event.target)) return;
     const binding = findBinding(event);
-    if (!binding) return;
+    // `onSpace` decides about the command bar.
+    if (!binding || binding.id === 'palette') return;
     event.preventDefault();
     binding.run({
       workspace,
@@ -263,6 +266,23 @@
       newItem: () => newItem(),
       search: () => search(),
     });
+  }
+
+  /** True while the reader moves the focus with Tab, and false after a click. */
+  let tabbed = false;
+
+  /**
+   * Space opens the command bar. This runs in the capture phase and stops the
+   * event, because a focused node of the canvas selects itself on Space, and a
+   * button that a click focused presses itself again.
+   */
+  function onSpace(event: KeyboardEvent): void {
+    if (event.key === 'Tab') tabbed = true;
+    if (!isPlainSpace(event) || !workspace.ready || overlayOpen()) return;
+    if (keepsSpace(event.target, tabbed)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    shell.paletteOpen = true;
   }
 
   /** Pull when a popup window pushed changes, so the canvas stays in sync. */
@@ -277,7 +297,12 @@
   }
 </script>
 
-<svelte:window {onkeydown} onmessage={onMessage} />
+<svelte:window
+  {onkeydown}
+  onkeydowncapture={onSpace}
+  onpointerdowncapture={() => (tabbed = false)}
+  onmessage={onMessage}
+/>
 
 <!-- The menu bar and the tabs stay on screen while a view loads and when a
      view fails to load, so the reader can always open another view. The tabs
@@ -426,6 +451,10 @@
 {/if}
 
 {#if workspace.ready}
+  {#if shell.paletteOpen}
+    <CommandPalette arrange={() => arrange()} onclose={() => (shell.paletteOpen = false)} />
+  {/if}
+
   {#if shell.overviewOpen && workspace.snapshot}
     <OverviewDialog
       board={workspace.snapshot}

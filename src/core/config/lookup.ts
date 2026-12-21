@@ -315,6 +315,15 @@ export function queueExcludedOf(config: BoardConfig): readonly string[] {
 }
 
 /**
+ * The ids of the issues that the queue offers although an ancestor is
+ * excluded. The one place the key `queue_included` is read.
+ * @see operations/queue-excluded.ts
+ */
+export function queueIncludedOf(config: BoardConfig): readonly string[] {
+  return config.queue_included;
+}
+
+/**
  * Whether the queue reads the board as one continuous run, ignoring every
  * period: no schedule rank, no parked switch, no squad owning a sprint. The
  * documents keep their `period:` either way. @see operations/planning.ts

@@ -69,6 +69,8 @@ export class Shell {
   configTab = $state<ConfigTab | null>(null);
   /** The list of keyboard shortcuts that Help ▸ Keyboard shortcuts opens. */
   shortcutsOpen = $state(false);
+  /** The command bar that the key Space opens: commands by name, and tickets by id or title. */
+  paletteOpen = $state(false);
   /**
    * The period box a canvas drag is hovering, so the drawer can light it up.
    *

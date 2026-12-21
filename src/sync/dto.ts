@@ -21,6 +21,7 @@ import {
   hasPeriods,
   planningOf,
   queueExcludedOf,
+  queueIncludedOf,
   hasResources,
   hasSquads,
   hierarchyFor,
@@ -128,6 +129,7 @@ export function toConfig(board: LoadedBoard): ConfigDto {
     effortAttribute: config.effort_attribute,
     planning: planningOf(config),
     queueExcluded: [...queueExcludedOf(config)],
+    queueIncluded: [...queueIncludedOf(config)],
   };
 }
 

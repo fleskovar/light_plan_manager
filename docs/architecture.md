@@ -250,6 +250,17 @@ Things to keep true here:
   Add a command with a shortcut as a binding first, then as a menu entry that
   runs the binding. Help ▸ Keyboard shortcuts lists `BINDINGS`, so a binding
   needs no second entry there.
+- **The command bar has no commands of its own.** `paletteCommands` in
+  `features/palette/commands.ts` flattens `barMenus` and, for the selected item,
+  `nodeActions` of `features/canvas/menus.ts`. Add a command to one of those
+  menus, and the command bar lists it. `paletteResults` in `results.ts` orders
+  the commands and the tickets on the scale of `matchScore`. `Workspace.svelte`
+  handles the key Space in the capture phase, because SvelteFlow selects a
+  focused node on Space and a focused button presses itself. `keepsSpace` in
+  `bindings.ts` says when the focused element keeps the key, and `overlayOpen`
+  in `lib/ui/overlays.ts` says that a dialog or a menu is open. A new dialog
+  that does not use `Modal.svelte` must call `onMount(holdOverlay)`. The canvas
+  passes `panActivationKey={null}`, because SvelteFlow pans on Space by default.
 - **The tab row belongs to the column of the canvas.** `Workspace.svelte`
   renders `ViewTabs` inside the `.column` element, above the `.stack` element
   that holds the canvas and the drawer. The row therefore has the left edge
@@ -900,7 +911,10 @@ Things to keep true here:
   The ghost is not in `graph.nodes`: a node there gets a saved position from
   `sync`, and the selection, the minimap and the edges treat it as real. The
   ghost goes away when the primary selection changes or when the canvas draws
-  the document.
+  the document. The viewport layer has no `z-index`, and SvelteFlow gives each
+  node its level as `z-index`, plus 1000 when the node is selected. So
+  `GhostCard.svelte` and `DraftCard.svelte` set `z-index: 2000`, or a node that
+  they overlap hides them.
 - **Components are presentational.** Props in, callbacks out; decisions live in
   a `.ts`/`.svelte.ts` beside them (`menus.ts`, `mutations.ts`, `graph.svelte.ts`,
   `rows.ts`, `schedule.ts`, `roster.ts`). That is what makes the web tests
@@ -1824,17 +1838,20 @@ Things to keep true here:
   until `check --fix`.
 - **Queue exclusion is board config, and `isExcludedFromQueue` is the one
   definition.** The key `queue_excluded` in `.lpm/config.yml` holds a list of
-  issue ids. `queueExcludedOf` in `config/lookup.ts` reads it, and
-  `setQueueExcluded` in `operations/queue-excluded.ts` writes it as text, the
-  way `setPlanning` writes `planning`. `isExcludedFromQueue` in
-  `board/tasks/ranking.ts` is true for a listed issue and for each issue inside
-  it. `candidatesFor` and the simulator's `classify` act on it, so
+  issue ids, and the key `queue_included` holds the exceptions inside them.
+  `queueExcludedOf` and `queueIncludedOf` in `config/lookup.ts` read the keys,
+  and `setQueueScope` in `operations/queue-excluded.ts` writes them as text, the
+  way `setPlanning` writes `planning`. The rule is `queueExclusionOf` in
+  `src/shared/queue-scope.ts`: the nearest listed issue in the parent chain
+  decides. `leaveOutOfQueue` and `offerInQueue` in the same file switch one
+  issue, for the CLI and for the queue editor. `isExcludedFromQueue` in
+  `board/tasks/ranking.ts` applies the rule to a loaded board. `candidatesFor` and the simulator's `classify` act on it, so
   `lpm task next`, MCP `next_tasks`, `lpm queue simulate` and `lpm queue agent`
-  agree. The web copy is `exclusionOf` in `web/src/features/queue/queue.ts`,
-  which reads `ConfigDto.queueExcluded`. Like a parked period, exclusion steers
+  agree. The queue panel calls `queueExclusionOf` too, on the lists that
+  `queueScopeOf` reads from `ConfigDto`. Like a parked period, exclusion steers
   what is offered and hides nothing: `currentTasks`, `resumableTasks` and
-  `lpm task start <id>` ignore it. `boardTemplateText` removes the key, because
-  the ids belong to one board.
+  `lpm task start <id>` ignore it. `boardTemplateText` removes both keys,
+  because the ids belong to one board.
 - **There are two edges between issues, and only one of them means anything to
   the engine.** `depends_on` orders work; `relates_to` implies nothing at all.
   There was a third — `informed_by`, "the research this rests on" — and it is

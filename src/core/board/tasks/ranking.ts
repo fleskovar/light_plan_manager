@@ -6,6 +6,7 @@ import {
   priorityAttributeOf,
   prefixFor,
   queueExcludedOf,
+  queueIncludedOf,
   isGatedType,
 } from '../../config/lookup.js';
 import type { Issue, Period, Resource } from '../../model/types.js';
@@ -14,6 +15,7 @@ import type { BlockingLookup, UpstreamEntry } from '../../../shared/blocking.js'
 import { blockerIds, upstreamWork } from '../../../shared/blocking.js';
 import type { CohesionLookup } from '../../../shared/cohesion.js';
 import { progressComparator } from '../../../shared/cohesion.js';
+import { queueExclusionOf } from '../../../shared/queue-scope.js';
 import { routeWork } from '../../../shared/routing.js';
 import type { LoadedBoard } from '../load.js';
 import { isGenericResource, periodOf, periodStance, reviewUnits, workUnits } from '../query.js';
@@ -256,23 +258,17 @@ export function isParked(board: LoadedBoard, issue: Issue): boolean {
 /**
  * Whether the board excludes an issue from the queue. True when the key
  * `queue_excluded` in `.lpm/config.yml` lists the issue or one of its
- * ancestors.
+ * ancestors, and the key `queue_included` lists no issue nearer than that one.
+ * The rule is `queueExclusionOf` in `src/shared/queue-scope.ts`, which the web
+ * app reads too.
  *
  * This is the one definition of "excluded", and `candidatesFor` and the
  * simulator's `classify` are the places that act on it. An excluded issue
  * stays reachable by id, like parked work. @see operations/queue-excluded.ts
  */
 export function isExcludedFromQueue(board: LoadedBoard, issue: Issue): boolean {
-  const excluded = queueExcludedOf(board.config);
-  if (!excluded.length) return false;
-  const seen = new Set<string>();
-  let current: Issue | undefined = issue;
-  while (current && !seen.has(current.id)) {
-    if (excluded.includes(current.id)) return true;
-    seen.add(current.id);
-    current = current.parentId ? board.byId.get(current.parentId) : undefined;
-  }
-  return false;
+  const lists = { excluded: queueExcludedOf(board.config), included: queueIncludedOf(board.config) };
+  return queueExclusionOf(issue.id, lists, (id) => board.byId.get(id)?.parentId) !== null;
 }
 
 /**

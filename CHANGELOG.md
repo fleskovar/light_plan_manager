@@ -7,6 +7,25 @@ A change marked **Board update** changes a built-in template in `templates/`.
 A board created from an older template gets the change with
 `lpm board update`. See [docs/board-updates.md](docs/board-updates.md).
 
+## 0.1.13
+
+- The web app has a command bar. Press <kbd>Space</kbd> and type the name of a
+  command, or part of the id or the title of a ticket. <kbd>Enter</kbd> runs the
+  command, or selects the ticket and moves the canvas to it.
+  <kbd>Ctrl</kbd>+<kbd>Enter</kbd> opens the issue window. <kbd>Space</kbd> no
+  longer pans the canvas. A drag on the empty canvas and <kbd>Ctrl</kbd>+drag
+  still do.
+- A bare number in the quick search and in the command bar finds the ticket with
+  that number first.
+- The ghost of a hidden issue is on top of every node that it overlaps, and it is
+  no longer transparent. The card of a new item is on top too.
+- The queue editor (**Edit** in the queue panel) folds its rows, has a filter,
+  and lists the open stories and tasks. You can offer one feature or one story
+  of an excluded epic, and the rest of the epic stays out.
+- The new key `queue_included` in `.lpm/config.yml` stores these exceptions.
+  `lpm queue include <id>` adds an id to it when an ancestor of the issue is
+  excluded. An existing board needs no update.
+
 ## 0.1.12
 
 ### Board update

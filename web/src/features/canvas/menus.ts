@@ -430,22 +430,43 @@ export function revealEntries(context: MenuContext, node: NodeDto): MenuEntry[] 
 }
 
 export function nodeMenu(context: MenuContext, id: string): MenuEntry[] {
-  const { workspace, shell } = context;
+  const { workspace } = context;
   const node = workspace.node(id);
   if (!node) return [];
 
   const selected = workspace.selection.has(id) ? workspace.selection.ids : [id];
-  const children = newChildEntries(context, node);
-  const conversions = conversionOptions(workspace, node);
-  // Upstream is about the one issue that was right-clicked, never the whole
-  // selection: "everything behind these six" is a different question nobody
-  // asked, and answering it would schedule six chains at once.
-  const upstream = upstreamEntries(context, node);
 
   return [
     // Right-clicking one of several selected nodes edits all of them, so the
     // menu says how many before it offers anything.
     ...(selected.length > 1 ? [selectionHeading(selected)] : []),
+    ...nodeActions(context, node, selected),
+    {
+      label: 'Duplicate',
+      hint: 'Ctrl+D',
+      onSelect: () => workspace.selection.set(duplicate(workspace, selected)),
+    },
+    { separator: true },
+    ...removalEntries(context, selected),
+  ];
+}
+
+/**
+ * The entries of a node's menu without **Duplicate** and the removals. The
+ * command bar lists them for the selected item. It takes the rest from the
+ * Edit menu, which acts on the same selection.
+ */
+export function nodeActions(context: MenuContext, node: NodeDto, selected: string[]): MenuEntry[] {
+  const { workspace, shell } = context;
+  const id = node.id;
+  const children = newChildEntries(context, node);
+  const conversions = conversionOptions(workspace, node);
+  // Upstream is about this one issue, never the whole selection: "everything
+  // behind these six" is a different question nobody asked, and answering it
+  // would schedule six chains at once.
+  const upstream = upstreamEntries(context, node);
+
+  return [
     ...editNodeEntries(context, node),
     ...revealEntries(context, node),
     { separator: true },
@@ -477,13 +498,6 @@ export function nodeMenu(context: MenuContext, id: string): MenuEntry[] {
     // A group of its own: these two read the dependency graph rather than
     // acting on this document, so they do not belong beside Duplicate.
     ...(upstream.length ? [{ separator: true } as MenuEntry, ...upstream, { separator: true } as MenuEntry] : []),
-    {
-      label: 'Duplicate',
-      hint: 'Ctrl+D',
-      onSelect: () => workspace.selection.set(duplicate(workspace, selected)),
-    },
-    { separator: true },
-    ...removalEntries(context, selected),
   ];
 }
 

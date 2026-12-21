@@ -13,6 +13,7 @@
 
 import type { ActionBadgeDto, ActionTriggerRefDto } from './actions.js';
 import { DERIVED_FLAG } from './flag-rollup.js';
+import type { QueueScopeLists } from './queue-scope.js';
 import type { ParamDefs } from './template-params.js';
 
 export type NodeKind = 'issue' | 'period' | 'resource' | 'squad' | 'template';
@@ -111,14 +112,23 @@ export interface ConfigDto {
    * The ids of the issues that the queue does not offer, as the key
    * `queue_excluded` in config.yml holds them. An excluded issue also excludes
    * every issue inside it. Absent in a file that `lpm export` wrote before the
-   * key existed. Read it with `excludedIdsOf`.
+   * key existed. Read it with `queueScopeOf`.
    */
   queueExcluded?: string[];
+  /**
+   * The ids of the issues that the queue offers although an ancestor is
+   * excluded, as the key `queue_included` in config.yml holds them. Absent in
+   * a file that `lpm export` wrote before the key existed. Read it with
+   * `queueScopeOf`.
+   */
+  queueIncluded?: string[];
 }
 
-/** The ids of the issues that the queue does not offer. Empty when the config holds none. */
-export function excludedIdsOf(config: Pick<ConfigDto, 'queueExcluded'>): readonly string[] {
-  return config.queueExcluded ?? [];
+/** The two lists that decide which issues the queue offers. Each is empty when the config holds none. */
+export function queueScopeOf(
+  config: Pick<ConfigDto, 'queueExcluded' | 'queueIncluded'>,
+): QueueScopeLists {
+  return { excluded: config.queueExcluded ?? [], included: config.queueIncluded ?? [] };
 }
 
 /**

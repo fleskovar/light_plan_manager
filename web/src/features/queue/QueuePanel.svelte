@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { DEFAULT_QUEUE_WIDTH, excludedIdsOf, flagLabel, type IssueDto } from '$shared';
+  import { DEFAULT_QUEUE_WIDTH, flagLabel, queueScopeOf, type IssueDto } from '$shared';
   import { useShell } from '$lib/app/shell.svelte.js';
-  import Button from '$lib/ui/Button.svelte';
   import StatusChip from '$lib/ui/StatusChip.svelte';
   import Toggle from '$lib/ui/Toggle.svelte';
   import TypeIcon from '$lib/ui/TypeIcon.svelte';
@@ -17,11 +16,12 @@
     markerTitle,
     queueScopes,
     queueSections,
-    toggleExclusion,
     type QueueCard,
     type QueueSection,
     type SectionId,
   } from './queue.js';
+  import { scopeSummary } from './queue-editor.js';
+  import QueueEditor from './QueueEditor.svelte';
   import { QueueSequence } from './sequence.svelte.js';
 
   /**
@@ -54,10 +54,10 @@
    * The "Under" picker narrows the panel to the work inside one issue of the
    * hierarchy, for example one epic. It is a way of reading, kept in the shell.
    *
-   * The "Edit" button opens the editor of the key `queue_excluded` in
-   * `.lpm/config.yml`. The editor lists each issue that holds queue work, with
-   * a box that is ticked while the queue offers it. Save writes the list. Like
-   * the planning mode, the key changes what every teammate and agent is offered.
+   * The "Edit" button opens `QueueEditor.svelte`, which chooses the issues that
+   * the queue offers: the keys `queue_excluded` and `queue_included` in
+   * `.lpm/config.yml`. Like the planning mode, the keys change what every
+   * teammate and agent is offered.
    */
   interface Props {
     /** The width the workspace fitted this panel to; it scales the contents. */
@@ -95,11 +95,11 @@
     if (snapshot) void sequence.refresh(snapshot, queueFor);
   });
 
-  /** The ids the key `queue_excluded` holds on disk. */
-  const savedExcluded = $derived(excludedIdsOf(workspace.config));
+  /** The lists that the keys `queue_excluded` and `queue_included` hold on disk. */
+  const offeredParts = $derived(queueScopeOf(workspace.config));
   /** The parts of the plan that hold queue work, as saved. */
   const scopes = $derived(
-    queueScopes(workspace.nodes, workspace.config, new Set(savedExcluded), workspace.index),
+    queueScopes(workspace.nodes, workspace.config, offeredParts, workspace.index),
   );
   // A remembered issue the board no longer has falls back to the whole board.
   const queueUnder = $derived(
@@ -115,32 +115,8 @@
     ),
   );
 
-  /** The editor of the key `queue_excluded`: open, and the list it is building. */
+  /** Whether the editor of what the queue offers is open. @see ./QueueEditor.svelte */
   let editing = $state(false);
-  let saving = $state(false);
-  let draft = $state<string[]>([]);
-  const draftScopes = $derived(
-    editing ? queueScopes(workspace.nodes, workspace.config, new Set(draft), workspace.index) : [],
-  );
-  const draftChanged = $derived(
-    draft.length !== savedExcluded.length || draft.some((id, at) => id !== savedExcluded[at]),
-  );
-
-  function startEditing(): void {
-    // An id the board no longer holds would make the save fail, so it goes.
-    draft = savedExcluded.filter((id) => workspace.nodes[id]?.kind === 'issue');
-    editing = true;
-  }
-
-  async function saveExcluded(): Promise<void> {
-    if (saving) return;
-    saving = true;
-    try {
-      if (await workspace.setQueueExcluded(draft)) editing = false;
-    } finally {
-      saving = false;
-    }
-  }
 
   const typeLabel = (type: string): string => workspace.config.types[type]?.label ?? type;
   const indent = (level: number): string => '\u00a0\u00a0'.repeat(level);
@@ -263,8 +239,9 @@
       </p>
       <p>
         <strong>Edit</strong> chooses which parts of the plan the queue offers. Clear the box of an
-        epic or a feature, and the queue stops offering the work inside it. Work in progress stays in
-        the panel. The list is board config (<code>queue_excluded</code> in
+        epic or a feature, and the queue stops offering the work inside it. Tick one item inside it,
+        and the queue offers that item again. Work in progress stays in the panel. The choice is board
+        config (<code>queue_excluded</code> and <code>queue_included</code> in
         <code>.lpm/config.yml</code>), so it changes what everybody is offered. From a terminal:
         <code>lpm queue exclude</code> and <code>lpm queue include</code>.
       </p>
@@ -288,9 +265,9 @@
       {#if sequence.error}
         <span class="stale" title={sequence.error}>Order is approximate: the engine did not answer</span>
       {/if}
-      {#if savedExcluded.length && !editing}
-        <span class="excluded-note" title={savedExcluded.join(', ')}>
-          {savedExcluded.length} {savedExcluded.length === 1 ? 'part' : 'parts'} of the plan excluded
+      {#if offeredParts.excluded.length && !editing}
+        <span class="excluded-note" title={offeredParts.excluded.join(', ')}>
+          {scopeSummary(offeredParts)}
         </span>
       {/if}
     </div>
@@ -300,8 +277,8 @@
       type="button"
       aria-pressed={editing}
       disabled={workspace.mode === 'templates'}
-      title="Choose which epics and features the queue offers"
-      onclick={() => (editing ? (editing = false) : startEditing())}
+      title="Choose which epics, features and stories the queue offers"
+      onclick={() => (editing = !editing)}
     >
       Edit
     </button>
@@ -309,52 +286,7 @@
   </header>
 
   {#if editing}
-    <div class="editor">
-      <p class="editor-help">
-        Ticked parts of the plan are in the queue. Clear a box to stop offering the work inside it.
-        Saving changes what every teammate and agent is offered.
-      </p>
-      <ul class="tree">
-        {#each draftScopes as scope (scope.issue.id)}
-          {@const inherited = scope.excludedBy !== null && scope.excludedBy !== scope.issue.id}
-          <li class="row" class:out={scope.excludedBy !== null}>
-            <label
-              title={inherited
-                ? `Excluded with ${scope.excludedBy}`
-                : scope.excludedBy
-                  ? 'Not in the queue'
-                  : 'In the queue'}
-            >
-              <span class="indent" aria-hidden="true">{indent(scope.level)}</span>
-              <input
-                type="checkbox"
-                checked={scope.excludedBy === null}
-                disabled={inherited || saving}
-                onchange={() => (draft = toggleExclusion(workspace.nodes, draft, scope.issue.id))}
-              />
-              <span class="icon">
-                <TypeIcon type={scope.issue.type} depth={scope.issue.depth} />
-              </span>
-              <span class="id">{scope.issue.id}</span>
-              <span class="row-title">{scope.issue.title}</span>
-              <span class="count" title="Open work units inside it">{scope.open}</span>
-            </label>
-          </li>
-        {:else}
-          <li class="empty">No epic or feature holds work for the queue yet.</li>
-        {/each}
-      </ul>
-      <div class="editor-actions">
-        <Button size="sm" variant="ghost" disabled={saving || !draft.length} onclick={() => (draft = [])}>
-          Include all
-        </Button>
-        <span class="spacer"></span>
-        <Button size="sm" disabled={saving} onclick={() => (editing = false)}>Cancel</Button>
-        <Button size="sm" variant="primary" disabled={saving || !draftChanged} onclick={saveExcluded}>
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
-    </div>
+    <QueueEditor onclose={() => (editing = false)} />
   {:else}
 
   <div class="filter">
@@ -689,71 +621,6 @@
   .edit.on {
     border-color: var(--accent);
     color: var(--accent);
-  }
-
-  .editor {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .editor-help {
-    flex: none;
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    color: var(--ink-muted);
-    font-size: var(--text-xs);
-    line-height: 1.45;
-  }
-
-  .tree {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    list-style: none;
-    margin: 0;
-    padding: 0 var(--space-3) var(--space-2);
-  }
-
-  .row label {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-    padding: 0.15rem 0;
-    font-size: var(--text-sm);
-    cursor: pointer;
-  }
-
-  .row.out label {
-    color: var(--ink-faint);
-  }
-
-  .row.out .row-title {
-    text-decoration: line-through;
-  }
-
-  .indent {
-    flex: none;
-    white-space: pre;
-  }
-
-  .row-title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .editor-actions {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--border);
   }
 
   .collapse {

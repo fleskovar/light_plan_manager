@@ -20,10 +20,13 @@ import {
   ignoresPeriods,
   isGenericResource,
   queueExcludedOf,
+  queueIncludedOf,
   requireCurrentUser,
-  setQueueExcluded,
+  setQueueScope,
   simulateQueue,
 } from '../../core/index.js';
+import type { QueueScopeLists } from '../../shared/index.js';
+import { leaveOutOfQueue, offerInQueue } from '../../shared/index.js';
 import { requireBoard } from '../context.js';
 import { createAgentView } from '../agent-view.js';
 import { bold, cyan, dim, err, green, out, pad, plural, red, yellow } from '../ui.js';
@@ -160,8 +163,15 @@ holds a list of issue ids. An excluded issue also excludes every issue inside
 it, so excluding an epic removes each story under it from \`lpm task next\`,
 \`lpm queue simulate\`, \`lpm queue agent\`, the MCP tools and the web queue.
 No document changes, and \`lpm task start <id>\` still starts an excluded issue.
-\`lpm queue include\` removes ids from the key. The key is shared with the team
-like the rest of the config. The queue panel of \`lpm ui\` edits the same key.
+
+\`lpm queue include\` offers an issue and everything inside it again. It removes
+the id from the key. When an ancestor is excluded, it adds the id to the key
+\`queue_included\`, and the ancestor stays excluded. The nearest listed issue
+decides, so an epic can stay out while one feature in it is offered. Both
+commands remove the entries of the issues inside the one you name.
+
+Both keys are shared with the team like the rest of the config. The queue panel
+of \`lpm ui\` edits the same keys.
 
 Examples
   lpm queue excluded
@@ -681,16 +691,21 @@ function runAgent(args: string[]): number {
 
 /** The excluded issues, one line each, with the title the reader knows them by. */
 function reportExcluded(board: LoadedBoard): void {
+  const line = (id: string): void => {
+    const issue = board.byId.get(id);
+    out(`  ${bold(pad(id, 8))}${issue ? clip(issue.title, TITLE_WIDTH) : yellow('no such issue')}`);
+  };
   const ids = queueExcludedOf(board.config);
+  const included = queueIncludedOf(board.config);
   out(bold('Excluded from the queue'));
   if (!ids.length) {
     out(dim('  nothing — the queue offers the whole board'));
     return;
   }
-  for (const id of ids) {
-    const issue = board.byId.get(id);
-    out(`  ${bold(pad(id, 8))}${issue ? clip(issue.title, TITLE_WIDTH) : yellow('no such issue')}`);
-  }
+  ids.forEach(line);
+  if (!included.length) return;
+  out(bold('Offered although an ancestor is excluded'));
+  included.forEach(line);
 }
 
 function runExcluded(sub: 'excluded' | 'exclude' | 'include', rest: string[]): number {
@@ -703,13 +718,14 @@ function runExcluded(sub: 'excluded' | 'exclude' | 'include', rest: string[]): n
   if (!positionals.length) {
     throw new BoardError(`Name the issues to ${sub}`, [`lpm queue ${sub} LP-12 LP-40`]);
   }
-  const current = [...queueExcludedOf(board.config)];
   const named = positionals.map((id) => board.byId.get(id)?.id ?? board.byId.get(id.toUpperCase())?.id ?? id);
-  const next =
-    sub === 'exclude'
-      ? [...current, ...named]
-      : current.filter((id) => !named.includes(id));
-  const result = setQueueExcluded(board.paths, next);
+  const change = sub === 'exclude' ? leaveOutOfQueue : offerInQueue;
+  let lists: QueueScopeLists = {
+    excluded: queueExcludedOf(board.config),
+    included: queueIncludedOf(board.config),
+  };
+  for (const id of named) lists = change(id, lists, (entry) => board.byId.get(entry)?.parentId);
+  const result = setQueueScope(board.paths, lists);
   if (!result.changed) out(dim('  nothing changed'));
   reportExcluded(requireBoard());
   return 0;

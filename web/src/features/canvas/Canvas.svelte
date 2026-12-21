@@ -571,6 +571,8 @@
   ondragover={(event) => event.preventDefault()}
   ondrop={(event) => handleRosterDrop(workspace, graph.nodes, screenToFlow, event)}
 >
+  <!-- SvelteFlow pans while Space is held, unless `panActivationKey` is null.
+       Space opens the command bar here (`Workspace.svelte`). -->
   <SvelteFlow
     bind:nodes={graph.nodes}
     bind:edges={graph.edges}
@@ -588,6 +590,7 @@
     selectionKey="Shift"
     multiSelectionKey="Shift"
     deleteKey={null}
+    panActivationKey={null}
     onnodeclick={({ node, event }) => onNodeClick(node.id, event as MouseEvent)}
     onnodedragstart={({ event }) => dragHandlers.start(event)}
     onnodedrag={({ nodes }) => dragHandlers.drag(nodes)}

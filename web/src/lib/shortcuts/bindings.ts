@@ -25,6 +25,7 @@ export type BindingId =
   | 'new-item'
   | 'rename'
   | 'search'
+  | 'palette'
   | 'shortcuts';
 
 export interface Binding {
@@ -172,6 +173,12 @@ export const BINDINGS: Binding[] = [
     run: ({ search }) => search?.(),
   },
   {
+    id: 'palette',
+    key: ' ',
+    description: 'Open the command bar: run a command by its name, or find a ticket by its id or its title',
+    run: ({ shell }) => (shell.paletteOpen = true),
+  },
+  {
     id: 'shortcuts',
     key: '?',
     description: 'Show this list of shortcuts',
@@ -236,6 +243,37 @@ export function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+/** The input types that Space presses or ticks. Every other type takes a typed space. */
+const PRESSED_INPUTS = ['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'color', 'range'];
+/** The roles that Space operates. */
+const PRESSED_ROLES = ['button', 'checkbox', 'radio', 'switch', 'tab', 'option', 'menuitem'];
+
+/**
+ * True when the key Space belongs to the focused element, so it must not open
+ * the command bar.
+ *
+ * A text field always keeps Space. A button, a checkbox or a picker keeps it
+ * only when `tabbed` is true: the reader reached the control with the Tab key
+ * and operates it with the keyboard. A mouse click also leaves the focus on
+ * the control, and Space then opens the command bar.
+ */
+export function keepsSpace(target: EventTarget | null, tabbed: boolean): boolean {
+  const element = target as HTMLElement | null;
+  if (!element?.tagName) return false;
+  const tag = element.tagName;
+  const pressed =
+    ['BUTTON', 'SUMMARY', 'SELECT'].includes(tag) ||
+    (tag === 'INPUT' && PRESSED_INPUTS.includes((element as HTMLInputElement).type)) ||
+    PRESSED_ROLES.includes(element.getAttribute('role') ?? '');
+  return pressed ? tabbed : isTyping(element);
+}
+
+/** True for a press of Space alone: no modifier, and not the repeat of a held key. */
+export function isPlainSpace(event: KeyboardEvent): boolean {
+  const modified = event.ctrlKey || event.metaKey || event.altKey || event.shiftKey;
+  return event.key === ' ' && !event.repeat && !modified;
+}
+
 export function findBinding(event: KeyboardEvent): Binding | undefined {
   const key = event.key.toLowerCase();
   const ctrl = event.ctrlKey || event.metaKey;
@@ -264,6 +302,7 @@ const KEY_LABELS: Record<string, string> = {
   backspace: 'Backspace',
   escape: 'Esc',
   f2: 'F2',
+  ' ': 'Space',
 };
 
 /** The keys of a binding as a menu shows them, for example `Ctrl+S`. */

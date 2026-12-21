@@ -41,6 +41,11 @@ describe('matching a query', () => {
     expect(matchScore('LP-12', 'Login form', 'gin')).toBe(3);
   });
 
+  it('takes a bare number for the number of an id', () => {
+    expect(matchScore('LP-12', 'Login form', '12')).toBe(0);
+    expect(matchScore('LP-112', 'Login form', '12')).toBe(3);
+  });
+
   it('matches when each word occurs somewhere, in any order', () => {
     expect(matchScore('LP-12', 'Login form', 'form lp')).toBe(4);
     expect(matchScore('LP-12', 'Login form', 'form signup')).toBeNull();

@@ -616,26 +616,36 @@ pushes the change. The rules are in
 ### Leaving part of the plan out of the queue: `lpm queue exclude`
 
 The queue can skip whole parts of the plan. Exclude an epic or a feature, and
-the queue stops offering each issue inside it.
+the queue stops offering each issue inside it. You can then offer one feature or
+one story of that epic again, and the rest of the epic stays out.
 
-The key `queue_excluded` in `.lpm/config.yml` stores the list of excluded issue
-ids. When the key is absent, the list is empty and the queue offers the whole
-board.
+Two keys in `.lpm/config.yml` store the choice:
+
+| Key (top level) | Values | Default |
+| --- | --- | --- |
+| `queue_excluded` | A list of issue ids that the queue does not offer, for example `queue_excluded: [LP-12, LP-40]` | Absent: nothing is excluded |
+| `queue_included` | A list of issue ids that the queue offers although an ancestor is excluded, for example `queue_included: [LP-14]` | Absent: no exceptions |
+
+The nearest listed issue decides. For example, LP-12 is an excluded epic, and
+`queue_included` lists its feature LP-14. The queue offers each story in LP-14.
+It does not offer the other features of LP-12, nor a feature that joins LP-12
+later. An id in both lists is excluded. A light-plan version before 0.1.13
+ignores `queue_included`, so it leaves the whole epic out.
 
 | What | Value |
 | --- | --- |
-| File | `.lpm/config.yml` |
-| Key | `queue_excluded` (top level) |
-| Values | A list of issue ids, for example `queue_excluded: [LP-12, LP-40]` |
-| Default | Absent: nothing is excluded |
 | Written by | `lpm queue exclude`, `lpm queue include`, the **Edit** button of the web queue panel, or a person who edits the file |
 | Read by | `lpm task next`, `lpm task start` without an id, `lpm queue simulate`, `lpm queue agent`, the MCP `next_tasks`, the web queue panel |
 
 ```bash
 lpm queue excluded              # list the excluded issues
 lpm queue exclude LP-12 LP-40   # stop offering LP-12, LP-40 and the work inside them
-lpm queue include LP-12         # offer LP-12 again
+lpm queue include LP-12         # offer LP-12 and the work inside it again
+lpm queue include LP-14         # offer LP-14, also when its epic stays excluded
 ```
+
+Both commands act on everything inside the issue that you name, so they remove
+the entries of the issues inside it from both keys.
 
 An excluded issue excludes every issue inside it. The queue does not offer the
 work as next, and does not list it as waiting. `lpm queue simulate --skipped`
@@ -643,10 +653,10 @@ lists it with the reason "excluded from the queue". Work already in progress
 stays in progress and stays in the "In progress" section of the panel.
 
 No document changes. `lpm task start LP-41` still starts an excluded issue by
-its id. The key is board config, so the team shares it, and a board shared
-through git commits and pushes the change. `lpm check` warns about an id in the
-key that names no issue. A board template that **Save as a template** writes does
-not hold the key, because the ids belong to one board.
+its id. The keys are board config, so the team shares them, and a board shared
+through git commits and pushes the change. `lpm check` warns about an id in
+either key that names no issue. A board template that **Save as a template**
+writes does not hold the keys, because the ids belong to one board.
 
 ### Which period is running
 
@@ -3173,7 +3183,7 @@ still refused.
 | `lpm library [<sub>]` | The [board library](#the-board-library). No subcommand lists the documents. `tree [<folder>]`, `show <id>`, `new <id>`, `set <id>`, `mv <id> <new-id>`, `refs <id>`, `rm <id>`, `mkdir <folder>`, `rmdir <folder>`. `-t/--title`, `-d/--description`, `-m/--message`, `-f/--file`, `--json`, `--no-refs`, `-r/--recursive`. Aliases: `lpm lib`, `lpm docs` |
 | `lpm queue simulate` | Work the queue through as one person, or the whole team. `--user <id\|name>`, `--role <id\|name>`, `--team`, `--unassigned`, `--parked`, `--limit <n>`, `--skipped` |
 | `lpm queue agent` | Drain the queue with the pi coding agent. `--user`, `--max-tasks`, `--model`, `--effort`, `--commit`, `--unassigned`, `--parked`, `--timeout`, `--command-timeout`, `--plain`, `--file`, `--dry-run` |
-| `lpm queue excluded`, `lpm queue exclude <id>...`, `lpm queue include <id>...` | List, add or remove the issues that the queue does not offer, in the key `queue_excluded` of `.lpm/config.yml` ([details](#leaving-part-of-the-plan-out-of-the-queue-lpm-queue-exclude)) |
+| `lpm queue excluded`, `lpm queue exclude <id>...`, `lpm queue include <id>...` | Choose the issues that the queue offers. `exclude` leaves an issue out with everything inside it, and `include` offers it again, also inside an excluded epic. The keys `queue_excluded` and `queue_included` of `.lpm/config.yml` store the choice ([details](#leaving-part-of-the-plan-out-of-the-queue-lpm-queue-exclude)) |
 | `lpm remote [<sub>]` | Mirror the board onto an external tracker. No subcommand lists the remotes. `connect`, `push [<id>…]`, `pull [<key>…]`, `sync`, `status`, `ledger`, and the less common `add`, `login`, `setup`, `rm`, `log`, `resolve`, `link`, `unlink`, `decouple`, `relink`, `rebase`. `--remote <name>`, `--all`, `--children`, `--recursive`, `--parent <id>`, `--scope <id>`, `--force`, `--purge`, `--dry-run`, `--changed`, `--limit N`, `--yes`, `--refresh`, `--since <iso>`, `--json` |
 | `lpm check` | Validate. `--fix` repairs, `--strict` also fails on warnings |
 | `lpm config [<sub>]` | Show and change your user settings in `settings.json` of the user folder. No subcommand lists them. `get <key>`, `set <key> <value>`, `unset <key>`. Keys: `central_store`, `default_template` |
@@ -3377,8 +3387,10 @@ tab order, and `active` holds the id of the view that the window showed last.
 No file under `.lpm` stores the tabs, so a teammate who pulls the board does not
 receive them. A window that **Open in new window** created writes no entry.
 
-The top row of the window shows the name of the board in large type. The same
-row shows the status label and the **Read | Edit** switch at its right end.
+The top row of the window shows the name of the board in large type. The right
+end of the row holds the buttons **Library**, **Commands** and **Shortcuts**, the
+status label and the **Read | Edit** switch. **Commands** opens the command bar,
+as the key <kbd>Space</kbd> does.
 The name is the name of the folder that holds `.lpm`, usually the project
 folder. The title of the browser window shows the same name.
 
@@ -3583,11 +3595,31 @@ item becomes the active item.
   parent the active item, as a selection in the table does. A parent whose
   type **Hierarchy display** draws as a badge appears as a badge on its
   children, not as a frame.
+- **Command bar** — press <kbd>Space</kbd>, or the button **Commands** in the top
+  bar. Type the name of a command, or part of the id or the title of a ticket.
+  Use <kbd>↓</kbd> and <kbd>↑</kbd> to mark a line, and <kbd>Esc</kbd> to close
+  the bar.
+
+  | Key | On a ticket | On a command |
+  | --- | --- | --- |
+  | <kbd>Enter</kbd> or a click | Selects the ticket and moves the canvas to it. A ticket that the canvas does not draw shows as a ghost, so the view does not change. | Runs the command. |
+  | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or <kbd>Ctrl</kbd>+click | Opens the issue window. | Runs the command. |
+
+  The bar lists the entries of the menus **File**, **Edit**, **View** and
+  **Help**. When an item is selected, the bar also lists the entries of its
+  right-click menu, for example `Change status › Done`. An entry that is
+  disabled in its menu is not in the list. Type `>` first to see commands only.
+  A number alone finds the ticket with that number: `12` finds LP-12.
+
+  <kbd>Space</kbd> does not open the bar while the cursor is in a text field, or
+  while a dialog or a menu is open. A button or a checkbox that you reached with
+  <kbd>Tab</kbd> keeps <kbd>Space</kbd> for itself. The key works in the main
+  window of the board, not in the issue, list, library and actions windows.
 - **Quick search** — the field below **Arrange** and **Fit**, in the top-right
   corner of the canvas. Press <kbd>/</kbd> to put the cursor in it. Type part
   of an id or a title, and the field lists up to 8 matching items below it.
-  Each word that you type must occur in the id or in the title. An exact id
-  comes first, then an id that starts with the text, then a title that starts
+  Each word that you type must occur in the id or in the title. An exact id, or
+  the number of an id, comes first, then an id that starts with the text, then a title that starts
   with it. Among equal matches, an item that the canvas draws comes first.
   Use <kbd>↓</kbd> and <kbd>↑</kbd> to mark an item, and <kbd>Enter</kbd> or a
   click to pick it. <kbd>Esc</kbd> clears the field.
@@ -3886,15 +3918,28 @@ item becomes the active item.
   units. The list shows the hierarchy indented, with the type and the id of each
   entry. The picker is a way of reading the queue. It changes no document, no
   order and no step number, and the app does not store it in the view.
-- **Edit** — the button beside the heading **Queue**. It opens a list of each
-  issue that holds work units, indented by the hierarchy, with a box that is
-  ticked while the queue offers that part of the plan. Clear the box of an epic,
-  and the boxes inside it clear and lock with it. **Save** writes the list to the
-  key `queue_excluded` in `.lpm/config.yml` (see
+- **Edit** — the button beside the heading **Queue**. It opens the part of the
+  plan that holds work, indented by the hierarchy, down to the open stories and
+  tasks. The box of a row is ticked while the queue offers the row.
+
+  - A box also switches everything inside the row. Clear the box of an epic, and
+    each box inside it clears. Then tick one feature, and the queue offers that
+    feature while the epic stays out.
+  - A parent shows a dash in its box, and a count such as *1 on inside*, when
+    something inside it is switched the other way.
+  - The chevron folds a row. A feature starts folded. **Expand all** and
+    **Collapse all** act on every row.
+  - The filter field keeps the rows whose title, id or type contains the text,
+    with the rows above them. Open a kept row to see everything directly inside
+    it.
+
+  **Save** writes the keys `queue_excluded` and `queue_included` in
+  `.lpm/config.yml` (see
   [leaving part of the plan out of the queue](#leaving-part-of-the-plan-out-of-the-queue-lpm-queue-exclude)).
-  **Cancel** discards the changes, and **Include all** clears the list. The key
-  is board config, so the change applies to every teammate and agent. The
-  heading of the panel says how many parts of the plan are excluded.
+  **Cancel** discards the changes, and **Include all** clears both lists. The
+  keys are board config, so the change applies to every teammate and agent. The
+  heading of the panel says how many parts of the plan are excluded, and how
+  many exceptions they hold.
 - **Queue Mode** — the switch at the very top of the queue panel, after the
   label **Queue Mode**, with a **?** at the end of the row that explains the two
   states. The switch is green and reads **On**, or grey and reads **Off**. It
@@ -3996,8 +4041,9 @@ item becomes the active item.
   issue in a new browser tab.
 
   When the canvas does not draw the issue of the clicked row, the canvas draws
-  a ghost of it: a faded card with a dashed border, beside the nearest drawn
-  ancestor, or at the centre of the canvas when no ancestor is drawn. The card
+  a ghost of it: a card with a dashed border and the tag *Hidden*, beside the
+  nearest drawn ancestor, or at the centre of the canvas when no ancestor is
+  drawn. The ghost is on top of every node that it overlaps. The card
   says why the issue is hidden: not in the view, folded inside a collapsed
   node, or outside the active item of edit mode. **Show on the canvas** on the
   card adds the issue to the view and opens each fold above it. **Open ↗**

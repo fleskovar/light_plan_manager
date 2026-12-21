@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { holdOverlay } from '../overlays.js';
   import MenuList from './MenuList.svelte';
   import type { MenuAnchor, MenuEntry } from './types.js';
 
@@ -9,6 +11,8 @@
   }
 
   let { anchor, entries, onclose }: Props = $props();
+
+  onMount(holdOverlay);
 
   let element = $state<HTMLDivElement | null>(null);
   let corrected = $state<MenuAnchor | null>(null);

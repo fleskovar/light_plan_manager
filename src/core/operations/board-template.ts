@@ -16,7 +16,7 @@ import {
 import { configWithoutBoardTemplate } from './board-update.js';
 import { configWithExperimental } from './experimental.js';
 import { configWithPlanning } from './planning.js';
-import { configWithQueueExcluded } from './queue-excluded.js';
+import { configWithQueueScope } from './queue-excluded.js';
 
 /**
  * Board templates: the config files that `lpm init` copies into a new board.
@@ -153,23 +153,23 @@ export function readBoardTemplate(template: string): { text: string; name: strin
 
 /**
  * The text of a board config without the keys `planning`, `experimental`,
- * `queue_excluded` and `board_template`, and without the keys of
+ * `queue_excluded`, `queue_included` and `board_template`, and without the keys of
  * `BOARD_ONLY_KEYS`. The key `board_template` describes this board, not a new
  * one. Every other key
  * stays as the board wrote it.
  *
- * `configWithPlanning`, `configWithExperimental` and `configWithQueueExcluded`
- * remove their key from the text, with the comment that the command wrote
- * above it. The key `queue_excluded` holds issue ids of this board, which a
- * new board does not have. The other keys are
+ * `configWithPlanning`, `configWithExperimental` and `configWithQueueScope`
+ * remove their keys from the text, with the comment that the command wrote
+ * above each. The keys `queue_excluded` and `queue_included` hold issue ids of
+ * this board, which a new board does not have. The other keys are
  * removed from the `yaml` document. A template does not hold `experimental`,
  * because a new board must not show features whose packages nobody installed.
  */
 export function boardTemplateText(configText: string): string {
   const doc = parseDocument(
-    configWithQueueExcluded(
+    configWithQueueScope(
       configWithExperimental(configWithPlanning(configWithoutBoardTemplate(configText), 'periods'), false),
-      [],
+      { excluded: [], included: [] },
     ),
   );
   for (const { key, keepComment } of BOARD_ONLY_KEYS) deleteKey(doc, key, keepComment);

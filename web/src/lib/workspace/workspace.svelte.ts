@@ -8,6 +8,7 @@ import type {
   NodeLayout,
   Planning,
   PushFailure,
+  QueueScopeLists,
   SyncBadge,
   TypeDisplay,
   ViewDocument,
@@ -278,22 +279,24 @@ export class Workspace {
   }
 
   /**
-   * Replace the list of issues that the queue does not offer.
+   * Replace the two lists that choose what the queue offers.
    *
-   * Written straight through, like `setPlanning`: the server writes the key
-   * `queue_excluded` in `.lpm/config.yml` and touches no document. The board is
-   * read again afterwards, because the snapshot's config holds the list that
-   * the queue panel reads.
+   * Written straight through, like `setPlanning`: the server writes the keys
+   * `queue_excluded` and `queue_included` in `.lpm/config.yml` and touches no
+   * document. The board is read again afterwards, because the snapshot's config
+   * holds the lists that the queue panel reads.
    */
-  async setQueueExcluded(ids: string[]): Promise<boolean> {
+  async setQueueScope(lists: QueueScopeLists): Promise<boolean> {
     try {
-      const result = await api.setQueueExcluded(ids);
+      const result = await api.setQueueScope(lists);
       await this.pull(true);
       if (result.changed) {
+        const { length } = result.queueExcluded;
+        const except = result.queueIncluded.length ? `, except ${result.queueIncluded.join(', ')}` : '';
         this.notify(
           'info',
-          result.queueExcluded.length
-            ? `The queue excludes ${result.queueExcluded.length} ${result.queueExcluded.length === 1 ? 'issue' : 'issues'} and the work inside them.`
+          length
+            ? `The queue excludes ${length} ${length === 1 ? 'issue' : 'issues'} and the work inside${except}.`
             : 'The queue offers the whole board.',
         );
       }

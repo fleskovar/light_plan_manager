@@ -44,6 +44,8 @@
     position: absolute;
     top: 0;
     left: 0;
+    /* Above every node. @see GhostCard.svelte */
+    z-index: 2000;
     display: flex;
     flex-direction: column;
     gap: 0.2rem;

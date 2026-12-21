@@ -24,6 +24,7 @@ import type {
   Planning,
   ProjectEntryDto,
   PushFailure,
+  QueueScopeLists,
   QueueSequenceDto,
   RemoteConflictDto,
   RemoteConnectRequestDto,
@@ -225,10 +226,12 @@ export const api = {
   setPlanning: (planning: Planning): Promise<{ planning: Planning; changed: boolean }> =>
     request('/api/planning', send('PUT', { planning })),
 
-  // The issues that the queue does not offer: the key `queue_excluded` of
+  // What the queue offers: the keys `queue_excluded` and `queue_included` of
   // `.lpm/config.yml`. Written straight through, like the planning mode.
-  setQueueExcluded: (ids: string[]): Promise<{ queueExcluded: string[]; changed: boolean }> =>
-    request('/api/queue/excluded', send('PUT', { ids })),
+  setQueueScope: (
+    lists: QueueScopeLists,
+  ): Promise<{ queueExcluded: string[]; queueIncluded: string[]; changed: boolean }> =>
+    request('/api/queue/excluded', send('PUT', { ids: lists.excluded, included: lists.included })),
 
   // The types, the statuses and the attributes of `.lpm/config.yml`. Written
   // straight through, like the planning mode: the server rewrites every

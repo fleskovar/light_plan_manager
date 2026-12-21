@@ -40,6 +40,7 @@ export * from './library-id.js';
 export * from './model.js';
 export * from './period-stance.js';
 export * from './plans/index.js';
+export * from './queue-scope.js';
 export * from './questions.js';
 export * from './questions.js';
 export * from './remote-api.js';

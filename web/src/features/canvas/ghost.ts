@@ -9,7 +9,7 @@ import type { CanvasVisibility } from './visibility.js';
  *
  * A request to focus a document that the canvas does not draw as a node (a
  * click on a row of the table, for example) makes the canvas draw a ghost:
- * a faded card with the id, the type and the title of the document, beside
+ * a dashed card with the id, the type and the title of the document, beside
  * the drawn node that stands nearest to it. The ghost writes nothing to the
  * view. It disappears when the selection moves to another document, when the
  * selection is cleared, or when the canvas draws the document.

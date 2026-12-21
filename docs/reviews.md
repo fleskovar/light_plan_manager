@@ -132,7 +132,7 @@ A **review unit** is a gated parent that meets all of these conditions:
 `reviewUnits` in `src/core/board/query.ts` lists the review units.
 `candidatesFor` and `resumableTasks` in `src/core/board/tasks/ranking.ts` offer
 them with the same rules as other work: routing, scope, flags, periods,
-`queue_excluded` and blockers.
+`queue_excluded` with `queue_included`, and blockers.
 
 - **Routing.** The queue offers a review to the assignee of the parent, or to
   the people who cover the pool the parent is assigned to. Children do not

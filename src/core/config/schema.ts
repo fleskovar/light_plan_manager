@@ -171,6 +171,10 @@ const rawConfigSchema = z.object({
   // inside them. Absent means an empty list. @see operations/queue-excluded.ts
   queue_excluded: z.array(z.string().min(1)).optional(),
 
+  // The ids of the issues that the queue offers although an ancestor is
+  // excluded. Absent means an empty list. @see shared/queue-scope.ts
+  queue_included: z.array(z.string().min(1)).optional(),
+
   // The built-in template the board started from, and the light-plan version
   // whose template changes it holds. @see operations/board-update.ts
   board_template: z
@@ -628,6 +632,7 @@ export function parseConfigText(text: string): ConfigResult {
       planning: raw.planning ?? 'periods',
       experimental: raw.experimental === true,
       queue_excluded: [...new Set(raw.queue_excluded ?? [])],
+      queue_included: [...new Set(raw.queue_included ?? [])],
       board_template: raw.board_template ?? null,
     },
     errors: [],

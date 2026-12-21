@@ -56,15 +56,20 @@
     position: absolute;
     top: 0;
     left: 0;
+    /* Above every node, or a node that the card overlaps hides it. SvelteFlow
+       gives a node its level as z-index, and adds 1000 to a selected one. The
+       layer of this card has none. The value counts inside the viewport only,
+       so the card stays below the toolbar and the search list. */
+    z-index: 2000;
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
     padding: var(--space-2);
     border: 2px dashed var(--accent);
     border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
-    box-shadow: var(--shadow-sm);
-    opacity: 0.85;
+    /* Opaque, so the node below does not show through the text. */
+    background: var(--surface-1);
+    box-shadow: var(--shadow-lg);
     pointer-events: all;
     animation: ghost-in 0.25s ease-out;
   }

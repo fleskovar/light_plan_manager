@@ -11,6 +11,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
+  import { holdOverlay } from './overlays.js';
 
   interface Props {
     title: string;
@@ -34,6 +35,7 @@
 
   const self = Symbol('modal');
 
+  onMount(holdOverlay);
   onMount(() => {
     stack.push(self);
     return () => {
