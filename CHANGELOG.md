@@ -7,6 +7,17 @@ A change marked **Board update** changes a built-in template in `templates/`.
 A board created from an older template gets the change with
 `lpm board update`. See [docs/board-updates.md](docs/board-updates.md).
 
+## 0.1.15
+
+- apm manages the light-plan package completely. `lpm apm install` runs
+  `apm install` on the package that ships with lpm, and `apm.yml` records its
+  path. `apm install` updates the package, and `apm uninstall <path>` removes it
+  without lpm. See [docs/apm.md](docs/apm.md).
+- Run `lpm apm install` one time in each project where lpm 0.1.14 installed the
+  package. It replaces the bundle, which apm cannot uninstall.
+- For a team, run `npm install -D light-plan`, so that the path in `apm.yml` is
+  the same in every clone.
+
 ## 0.1.14
 
 - `lpm apm install` leaves no package in the project. It renders the package in a

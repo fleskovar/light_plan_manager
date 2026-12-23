@@ -30,7 +30,7 @@ const walk = (root) =>
     .filter((file) => statSync(file).isFile())
     .map((file) => file.split(path.sep).join('/'));
 
-const required = ['dist/cli/index.js', 'web/dist/index.html', 'web/dist-viewer/index.html', 'templates/scrum.yml'];
+const required = ['dist/cli/index.js', 'dist/apm/any/light-plan/apm.yml', 'dist/apm/claude/light-plan/apm.yml', 'web/dist/index.html', 'web/dist-viewer/index.html', 'templates/scrum.yml'];
 const assets = [...walk('assets'), ...walk('templates')];
 
 let missing = 0;

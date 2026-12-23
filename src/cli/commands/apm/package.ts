@@ -4,7 +4,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { BoardError } from '../../../core/index.js';
 import type { AssetFile, Role } from '../agent/assets.js';
-import { ROLES, loadAssetFiles } from '../agent/assets.js';
+import { ROLES, assetsDir, loadAssetFiles } from '../agent/assets.js';
 import { installFile, pointerBlock } from '../agent/install.js';
 import type { Placement } from '../agent/mapping.js';
 import { placementsFor } from '../agent/mapping.js';
@@ -160,6 +160,15 @@ function mcpDependency(name: string, file: string): Record<string, unknown> {
     ...(server.args?.length ? { args: server.args } : {}),
     ...(server.env && Object.keys(server.env).length ? { env: server.env } : {}),
   };
+}
+
+/**
+ * The folder of the packages that this copy of light-plan ships. The build
+ * renders them, once with the tools of the agents and once without.
+ */
+export function shippedPackagesDir(tools?: boolean): string {
+  const root = path.resolve(assetsDir(), '..', 'dist', 'apm');
+  return tools === undefined ? root : path.join(root, tools ? 'claude' : 'any');
 }
 
 /** Is `dir` a package that an earlier render wrote? */

@@ -57,7 +57,9 @@ MAKEFLAGS += --no-print-directory
 # are discovered with a recursive wildcard in pure Make instead.
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
 
-CORE_SOURCES := $(call rwildcard,src,*.ts) tsconfig.json package.json
+# The build also renders assets/ into dist/apm/.
+CORE_SOURCES := $(call rwildcard,src,*.ts) $(call rwildcard,assets,*) scripts/apm-packages.mjs \
+                tsconfig.json package.json
 WEB_SOURCES  := $(call rwildcard,web/src,*) web/index.html web/package.json \
                 web/vite.config.ts web/svelte.config.js web/tsconfig.json
 # The viewer is a second bundle of the same sources with its own entry.

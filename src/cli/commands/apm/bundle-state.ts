@@ -9,14 +9,16 @@ import { DEFAULT_SERVER_NAME, readConfig, serialize } from '../mcp/config.js';
 import { allVariants } from './package.js';
 
 /**
- * The files that a light-plan bundle left in a project, read from
- * `apm.lock.yaml` and removed again.
+ * The light-plan files that `apm.lock.yaml` of a project records.
  *
- * `apm install <bundle>` records each deployed file and its hash in the
- * lockfile. apm 0.39.1 cannot uninstall a bundle, and a second install of a
- * bundle skips each changed file and keeps each file that the new bundle no
- * longer holds. This module therefore deletes the recorded files and their
- * rows, so that `lpm apm` can install a newer bundle or uninstall.
+ * apm installs, updates and uninstalls the package itself. This module covers
+ * the two cases where apm refuses:
+ *
+ * - lpm 0.1.14 installed a bundle, which apm cannot uninstall. The functions
+ *   with `Bundle` in the name delete its files and its lockfile rows.
+ * - apm does not trust the installed files of a fresh clone, or of a project
+ *   that someone copied or renamed, because its record of the files it wrote
+ *   belongs to another folder. `takeFiles` moves the files out of the way.
  *
  * apm names the owner of every bundle `local-bundle`. The name of the agent,
  * skill or instruction decides which files are light-plan's.
@@ -118,7 +120,7 @@ export function matchesHash(contents: Buffer, recorded: string | undefined): boo
   return hash(Buffer.from(contents.toString('latin1').replace(/\r\n/g, '\n'), 'latin1')) === recorded;
 }
 
-/** The targets of an installed light-plan bundle, for an upgrade without `--target`. */
+/** The targets of a light-plan bundle that lpm 0.1.14 installed. */
 export function bundleTargets(project: string): string | undefined {
   const read = readLock(project);
   if (!read) return undefined;
@@ -192,31 +194,40 @@ export function dependencyFiles(project: string, ref: string): Map<string, strin
   return new Map(Object.entries(row?.deployed_file_hashes ?? {}));
 }
 
+/** File contents that lpm took out of a project, by absolute path. */
+export type Saved = Map<string, Buffer>;
+
 /**
- * Delete what `apm uninstall` left of a path dependency whose source is gone.
- * In a fresh clone, apm 0.39.1 drops the lockfile rows and keeps the files.
- * Returns the files that someone edited, which stay. A file that the lockfile
- * still records belongs to another package and stays too.
+ * Take the installed files of a path dependency out of the project, so that
+ * apm can install or uninstall it. The hash in the lockfile separates the
+ * files that nobody edited from the edited ones. A file that another package
+ * also installs stays.
  */
-export function removeLeftovers(project: string, files: Map<string, string>): string[] {
-  const lock = readLock(project)?.lock;
-  const claimed = new Set([
-    ...(lock?.deployments ?? []).map((row) => row.value),
-    ...(lock?.dependencies ?? []).flatMap((row) => row.deployed_files ?? []),
-    ...(lock?.local_deployed_files ?? []),
-  ]);
-  const edited: string[] = [];
-  for (const [file, hash] of files) {
+export function takeFiles(project: string, ref: string): { clean: Saved; edited: Saved } {
+  const others = new Set(
+    (readLock(project)?.lock.dependencies ?? [])
+      .filter((row) => row.local_path !== ref)
+      .flatMap((row) => row.deployed_files ?? []),
+  );
+  const taken = { clean: new Map() as Saved, edited: new Map() as Saved };
+  for (const [file, hash] of dependencyFiles(project, ref)) {
     const full = path.resolve(project, file);
-    if (claimed.has(file) || !full.startsWith(project + path.sep) || !existsSync(full)) continue;
-    if (!matchesHash(readFileSync(full), hash)) {
-      edited.push(file);
-      continue;
-    }
+    // The lockfile is a committed file: never follow it out of the project.
+    if (others.has(file) || !full.startsWith(project + path.sep) || !existsSync(full)) continue;
+    const contents = readFileSync(full);
+    (matchesHash(contents, hash) ? taken.clean : taken.edited).set(full, contents);
     rmSync(full, { force: true });
     pruneEmpty(project, path.dirname(full));
   }
-  return edited;
+  return taken;
+}
+
+/** Write the files to where they were. */
+export function putBack(saved: Saved): void {
+  for (const [file, contents] of saved) {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, contents);
+  }
 }
 
 export interface Removal {
@@ -228,11 +239,33 @@ export interface Removal {
 }
 
 /**
- * Delete the bundle files that nobody edited, with their lockfile rows. An
- * edited file stays on disk. Its row stays too, unless `forget` is set: an
- * uninstall leaves no row, and an upgrade must still know the file.
+ * Remove a bundle that lpm 0.1.14 installed: its files and its MCP server.
+ * `manual` lists the targets whose config lpm does not edit.
  */
-export function removeBundleFiles(project: string, options: { forget: boolean }): Removal {
+export function removeBundle(project: string): Removal & { manual: string[] } {
+  const configs = new Map<string, Buffer>();
+  for (const relative of new Set(Object.values(MCP_JSON))) {
+    const file = path.join(project, relative);
+    if (existsSync(file)) configs.set(file, readFileSync(file));
+  }
+  const files = removeBundleFiles(project);
+  const restore = (): void => {
+    files.restore();
+    putBack(configs);
+  };
+  try {
+    return { ...files, manual: removeBundleServer(project), restore };
+  } catch (error) {
+    restore();
+    throw error;
+  }
+}
+
+/**
+ * Delete the bundle files that nobody edited, with the lockfile rows of all
+ * bundle files. An edited file stays on disk.
+ */
+export function removeBundleFiles(project: string): Removal {
   const read = readLock(project);
   if (!read) return { removed: [], edited: [], restore: () => undefined };
 
@@ -250,7 +283,7 @@ export function removeBundleFiles(project: string, options: { forget: boolean })
       const contents = readFileSync(full);
       if (!matchesHash(contents, hash)) {
         edited.push(file);
-        if (options.forget) drop.add(file);
+        drop.add(file);
         continue;
       }
       saved.set(full, contents);
@@ -259,10 +292,7 @@ export function removeBundleFiles(project: string, options: { forget: boolean })
   }
 
   const restore = (): void => {
-    for (const [file, contents] of saved) {
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, contents);
-    }
+    putBack(saved);
     writeFileSync(lockFile, lockBefore);
   };
 
@@ -286,19 +316,6 @@ export function removeBundleFiles(project: string, options: { forget: boolean })
     throw error;
   }
   return { removed: [...saved.keys()], edited, restore };
-}
-
-/**
- * Record `name` as the package that supplies the MCP server. apm refuses a
- * bundle whose server came from a package with another name. The packages of
- * the roles all declare the same server, so a switch of the role changes only
- * this record.
- */
-export function adoptServer(project: string, name: string): void {
-  const read = readLock(project);
-  if (!read || !ownsServer(read.lock)) return;
-  read.doc.setIn(['mcp_config_provenance', DEFAULT_SERVER_NAME], `bundle:${name}`);
-  writeLock(project, read.doc);
 }
 
 /**
@@ -353,34 +370,4 @@ export function removeBundleServer(project: string): string[] {
   }
   writeLock(project, doc);
   return left;
-}
-
-/**
- * Delete `.apm-local/` when light-plan is all that apm manages here. The
- * folder holds an id of this checkout, which apm uses to find its own record
- * of the files it wrote. git ignores the folder, so a project without it is in
- * the state of a fresh clone. Another package needs the id, so it then stays.
- */
-export function removeLocalState(project: string): void {
-  const manifest = path.join(project, 'apm.yml');
-  if (existsSync(manifest)) {
-    const doc = YAML.parse(readFileSync(manifest, 'utf8')) as Record<string, unknown> | null;
-    for (const key of ['dependencies', 'devDependencies']) {
-      const lists = Object.values((doc?.[key] ?? {}) as Record<string, unknown>);
-      if (lists.some((list) => Array.isArray(list) && list.length > 0)) return;
-    }
-  }
-  const lock = readLock(project)?.lock;
-  if (lock) {
-    const own = recordedFiles(lock);
-    const others = (lock.deployments ?? []).some(
-      (row) => !own.has(row.value ?? '') && !(row.target === 'mcp' && row.value === DEFAULT_SERVER_NAME),
-    );
-    if (others || lock.dependencies?.length) return;
-  }
-  const dir = path.join(project, '.apm-local');
-  // apm writes these two files. A folder with anything else is not deleted.
-  if (existsSync(dir) && readdirSync(dir).every((name) => name === '.gitignore' || name === 'installation')) {
-    rmSync(dir, { recursive: true, force: true });
-  }
 }

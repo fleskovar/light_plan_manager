@@ -47,13 +47,13 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/apm-packages.mjs",
     "build:web": "cd web && npm run build",
     "build:viewer": "cd web && npm run build:viewer",
     "build:all": "npm run build && cd web && npm run build:all",
     "typecheck": "tsc -p tsconfig.test.json",
     "typecheck:web": "cd web && npm run typecheck",
-    "pretest": "tsc -p tsconfig.json",
+    "pretest": "npm run build",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:web": "cd web && npm run test",

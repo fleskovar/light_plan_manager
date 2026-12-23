@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
@@ -11,12 +11,12 @@ import {
   hasBundle,
   isShippedPath,
   matchesHash,
+  removeBundle,
   removeBundleFiles,
   removeBundleServer,
-  removeLocalState,
   shippedNames,
 } from '../src/cli/commands/apm/bundle-state.js';
-import { declareTargets, installedPackages, keepTools, projectTargets } from '../src/cli/commands/apm/index.js';
+import { declareTargets, installedPackages, packageDir, packageRef, keepTools, projectTargets } from '../src/cli/commands/apm/index.js';
 import {
   APM_HEADER,
   allVariants,
@@ -120,15 +120,32 @@ describe('lpm apm', () => {
     expect(projectTargets(project)).toBe('claude,copilot');
   });
 
-  it('writes the targets to apm.yml only when the project declares none', () => {
+  it('adds the missing targets to the apm.yml of a project', () => {
     const project = tmp();
     const file = path.join(project, 'apm.yml');
     writeFileSync(file, '# mine\nname: shop\ndependencies:\n  apm: [] # none yet\n');
-    declareTargets(project, 'claude, copilot');
+    expect(declareTargets(project, 'claude')).toEqual(['claude']);
+    expect(declareTargets(project, 'claude, copilot')).toEqual(['copilot']);
+    expect(declareTargets(project, 'claude')).toEqual([]);
     expect(manifest(project).targets).toEqual(['claude', 'copilot']);
     expect(readFileSync(file, 'utf8')).toContain('# none yet');
-    declareTargets(project, 'cursor');
-    expect(manifest(project).targets).toEqual(['claude', 'copilot']);
+    writeFileSync(file, 'name: shop\ntarget: claude\n');
+    expect(declareTargets(project, 'cursor')).toEqual([]);
+  });
+
+  it('records a path that apm resolves', () => {
+    const home = path.resolve('/home/ana');
+    const project = path.join(home, 'work', 'shop');
+    const shipped = (root: string) => path.join(root, 'node_modules', 'light-plan', 'dist', 'apm', 'any', 'light-plan');
+    expect(packageRef(project, shipped(project), home)).toBe('./node_modules/light-plan/dist/apm/any/light-plan');
+    expect(packageRef(project, shipped(home), home)).toBe('~/node_modules/light-plan/dist/apm/any/light-plan');
+  });
+
+  it('finds a listed package whose folder is gone', () => {
+    const project = tmp();
+    const refs = ['./.lpm-apm/light-plan', '/gone/light-plan/dist/apm/claude/light-plan-pm', '/gone/dist/apm/any/other', '/gone/light-plan'];
+    writeFileSync(path.join(project, 'apm.yml'), YAML.stringify({ dependencies: { apm: refs } }));
+    expect(installedPackages(project).map((entry) => entry.name)).toEqual(['light-plan', 'light-plan-pm']);
   });
 
   it('declares the MCP server as a self-defined stdio dependency', () => {
@@ -290,21 +307,24 @@ describe('the state of an installed bundle', () => {
       '.claude/agents/lpm-developer.md': 'ours',
       '.claude/skills/foo/SKILL.md': 'theirs',
     });
+    const config = path.join(project, '.mcp.json');
+    writeFileSync(config, JSON.stringify({ mcpServers: { 'light-plan': { command: 'lpm', args: ['mcp'] } } }));
     const before = readFileSync(path.join(project, 'apm.lock.yaml'), 'utf8');
     writeFileSync(path.join(project, '.claude/agents/lpm-developer.md'), 'edited');
 
-    const result = removeBundleFiles(project, { forget: false });
+    const result = removeBundle(project);
     expect(result.edited).toEqual(['.claude/agents/lpm-developer.md']);
     expect(existsSync(path.join(project, '.claude/skills/lpm'))).toBe(false);
+    expect(existsSync(config)).toBe(false);
     expect(readFileSync(path.join(project, '.claude/skills/foo/SKILL.md'), 'utf8')).toBe('theirs');
-    const kept = ['.claude/agents/lpm-developer.md', '.claude/skills/foo/SKILL.md'];
-    expect(lockOf(project).local_deployed_files.sort()).toEqual(kept);
-    expect(Object.keys(lockOf(project).local_deployed_file_hashes).sort()).toEqual(kept);
+    expect(lockOf(project).local_deployed_files).toEqual(['.claude/skills/foo/SKILL.md']);
+    expect(Object.keys(lockOf(project).local_deployed_file_hashes)).toEqual(['.claude/skills/foo/SKILL.md']);
     expect(lockOf(project).lockfile_version).toBe('4');
 
     result.restore();
     expect(readFileSync(path.join(project, '.claude/skills/lpm/SKILL.md'), 'utf8')).toBe('ours');
     expect(readFileSync(path.join(project, 'apm.lock.yaml'), 'utf8')).toBe(before);
+    expect(existsSync(config)).toBe(true);
   });
 
   it('never deletes a file outside the project', () => {
@@ -323,7 +343,7 @@ describe('the state of an installed bundle', () => {
         local_deployed_file_hashes: { [value]: sha('x') },
       }),
     );
-    expect(removeBundleFiles(project, { forget: true }).removed).toEqual([]);
+    expect(removeBundleFiles(project).removed).toEqual([]);
     expect(existsSync(outside)).toBe(true);
   });
 
@@ -333,7 +353,7 @@ describe('the state of an installed bundle', () => {
     const own = { type: 'stdio', command: 'lpm', args: ['mcp'] };
     writeFileSync(file, JSON.stringify({ mcpServers: { 'light-plan': own, other: { command: 'x' } } }));
 
-    removeBundleFiles(project, { forget: true });
+    removeBundleFiles(project);
     expect(removeBundleServer(project)).toEqual(['codex']);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ mcpServers: { other: { command: 'x' } } });
     // Nothing else was in the lockfile.
@@ -341,19 +361,6 @@ describe('the state of an installed bundle', () => {
     expect(hasBundle(project)).toBe(false);
   });
 
-  it('deletes .apm-local only when apm manages nothing else', () => {
-    const state = (project: string) => {
-      mkdirSync(path.join(project, '.apm-local'));
-      writeFileSync(path.join(project, '.apm-local', 'installation'), 'id');
-      removeLocalState(project);
-      return existsSync(path.join(project, '.apm-local'));
-    };
-    expect(state(bundleProject({ '.claude/skills/lpm/SKILL.md': 'x' }))).toBe(false);
-    expect(state(bundleProject({ '.claude/skills/foo/SKILL.md': 'x' }))).toBe(true);
-    const project = tmp();
-    writeFileSync(path.join(project, 'apm.yml'), YAML.stringify({ dependencies: { apm: ['acme/skills'] } }));
-    expect(state(project)).toBe(true);
-  });
 });
 
 describe.skipIf(!hasApm)('lpm apm with apm', () => {
@@ -362,132 +369,163 @@ describe.skipIf(!hasApm)('lpm apm with apm', () => {
     expect(result.status, result.stdout + result.stderr).toBe(0);
     return result.stdout;
   };
-  const expectClean = (project: string) => {
-    for (const name of ['.lpm-apm', 'apm_modules', '.apm-local']) {
-      expect(existsSync(at(project, name)), name).toBe(false);
-    }
-  };
+  const git = (cwd: string, ...args: string[]) =>
+    ok(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' }));
+  const apm = (cwd: string, ...args: string[]) => spawnSync('apm', args, { cwd, encoding: 'utf8' });
   const start = () => {
     const project = tmp();
-    spawnSync('git', ['init', '-q'], { cwd: project });
+    git(project, 'init', '-q');
     return project;
   };
+  /** The entry of light-plan in the apm.yml of a project. */
+  const entry = (project: string): string => manifest(project).dependencies.apm.at(-1);
+  const shipped = (folder: string, name: string) => path.resolve('dist', 'apm', folder, name);
 
-  it('installs, upgrades, switches the role and uninstalls, and leaves no package folder', () => {
+  it('installs the shipped package in place, and apm alone checks and removes it', () => {
     const project = start();
     const none = lpm(project, 'apm', 'install');
     expect(none.status).not.toBe(0);
     expect(none.stdout + none.stderr).toContain('No target harness');
 
     ok(lpm(project, 'apm', 'install', '--type', 'developer', '--target', 'claude'));
-    expectClean(project);
-    expect(existsSync(at(project, '.gitignore'))).toBe(false);
-    expect(manifest(project).dependencies.apm).toEqual([]);
+    expect(entry(project)).toBe(packageRef(project, shipped('claude', 'light-plan-developer')));
+    expect(existsSync(at(project, '.lpm-apm'))).toBe(false);
+    expect(readFileSync(at(project, '.gitignore'), 'utf8')).toContain('apm_modules/');
     expect(existsSync(at(project, '.claude/agents/lpm-planner.md'))).toBe(false);
-    expect(existsSync(at(project, '.claude/skills/lpm-reviewing/SKILL.md'))).toBe(true);
     expect(frontmatter(at(project, '.claude/agents/lpm-reviewer.md')).tools).toContain('Read');
     const mcp = JSON.parse(readFileSync(at(project, '.mcp.json'), 'utf8'));
     expect(mcp.mcpServers['light-plan']).toMatchObject({ command: 'lpm', args: ['mcp'] });
+    ok(apm(project, 'install', '--frozen'));
 
-    // An upgrade from an older package: one file has other contents, one is retired.
-    const skill = at(project, '.claude/skills/lpm/SKILL.md');
-    const shipped = readFileSync(skill, 'utf8');
-    const retired = '.claude/skills/lpm-retired/SKILL.md';
-    mkdirSync(path.dirname(at(project, retired)));
-    writeFileSync(at(project, retired), 'old');
-    writeFileSync(skill, 'old');
-    const lock = lockOf(project);
-    const row = lock.deployments.find((entry: any) => entry.value === '.claude/skills/lpm/SKILL.md');
-    row.content_hash = sha('old');
-    lock.deployments.push({ ...row, value: retired });
-    lock.local_deployed_files.push(retired);
-    lock.local_deployed_file_hashes[retired] = sha('old');
-    lock.local_deployed_file_hashes['.claude/skills/lpm/SKILL.md'] = sha('old');
-    writeFileSync(at(project, 'apm.lock.yaml'), YAML.stringify(lock));
-    const edited = at(project, '.claude/skills/lpm-delivery/SKILL.md');
-    writeFileSync(edited, 'my edit');
+    // A target that apm refuses costs nothing.
+    expect(lpm(project, 'apm', 'install', '--target', 'nosuch').status).not.toBe(0);
+    expect(existsSync(at(project, '.claude/agents/lpm-reviewer.md'))).toBe(true);
 
-    // No --target: the lockfile holds the targets, so the tools stay.
-    expect(ok(lpm(project, 'apm', 'install', '--type', 'developer'))).toContain('lpm-delivery/SKILL.md');
-    expectClean(project);
-    expect(readFileSync(skill, 'utf8')).toBe(shipped);
-    expect(existsSync(at(project, retired))).toBe(false);
-    expect(readFileSync(edited, 'utf8')).toBe('my edit');
-    expect(frontmatter(at(project, '.claude/agents/lpm-reviewer.md')).tools).toContain('Read');
+    // Another role, and a second harness: the package without the tools.
+    ok(lpm(project, 'apm', 'install', '--type', 'pm', '--target', 'claude,copilot'));
+    expect(manifest(project).dependencies.apm).toEqual([packageRef(project, shipped('any', 'light-plan-pm'))]);
+    expect(manifest(project).targets).toEqual(['claude', 'copilot']);
+    expect(readdirSync(at(project, '.claude/agents'))).toEqual(['lpm-planner.md']);
+    expect(readdirSync(at(project, '.github/agents'))).toEqual(['lpm-planner.agent.md']);
+    ok(apm(project, 'install'));
+    ok(apm(project, 'audit', '--ci'));
 
-    ok(lpm(project, 'apm', 'install', '--type', 'pm'));
-    expect(existsSync(at(project, '.claude/agents/lpm-planner.md'))).toBe(true);
-    expect(existsSync(at(project, '.claude/agents/lpm-reviewer.md'))).toBe(false);
-
-    expect(ok(lpm(project, 'apm', 'uninstall'))).toContain('lpm-delivery/SKILL.md');
-    expectClean(project);
-    expect(readdirSync(at(project, '.claude'), { recursive: true }).map(String).sort()).toEqual(
-      ['skills', path.join('skills', 'lpm-delivery'), path.join('skills', 'lpm-delivery', 'SKILL.md')],
-    );
+    ok(apm(project, 'uninstall', entry(project)));
+    for (const folder of ['.claude', '.github', '.agents']) {
+      const left = existsSync(at(project, folder)) ? readdirSync(at(project, folder), { recursive: true, withFileTypes: true }) : [];
+      expect(left.filter((item) => item.isFile()), folder).toEqual([]);
+    }
     expect(existsSync(at(project, '.mcp.json'))).toBe(false);
-    expect(existsSync(at(project, 'apm.lock.yaml'))).toBe(false);
+    expect(existsSync(shipped('any', 'light-plan-pm'))).toBe(true);
   }, 180_000);
 
-  it('replaces an install of lpm 0.1.13, and keeps the other packages of the project', () => {
+  it('uninstalls without deleting the shipped package, and says when nothing is installed', () => {
+    const project = start();
+    ok(lpm(project, 'apm', 'install', '--target', 'claude'));
+    ok(lpm(project, 'apm', 'uninstall'));
+    expect(manifest(project).dependencies.apm).toEqual([]);
+    expect(existsSync(at(project, '.mcp.json'))).toBe(false);
+    expect(existsSync(at(shipped('claude', 'light-plan'), 'apm.yml'))).toBe(true);
+    expect(ok(lpm(project, 'apm', 'uninstall'))).toContain('No light-plan package');
+  }, 180_000);
+
+  it('installs in a clone whose committed files are old and have CRLF line endings', () => {
+    const project = start();
+    ok(lpm(project, 'apm', 'install', '--target', 'claude'));
+    // The commit of an older version: other contents, with the hash of them.
+    const skill = '.claude/skills/lpm/SKILL.md';
+    const current = readFileSync(at(project, skill), 'utf8');
+    const lock = readFileSync(at(project, 'apm.lock.yaml'), 'utf8').replaceAll(sha(current), sha('old\ntext\n'));
+    writeFileSync(at(project, 'apm.lock.yaml'), lock);
+    writeFileSync(at(project, skill), 'old\ntext\n');
+    git(project, '-c', 'core.autocrlf=false', 'add', '-A');
+    git(project, 'commit', '-qm', 'x');
+    const clone = at(tmp(), 'clone');
+    git(project, '-c', 'core.autocrlf=true', 'clone', '-q', project, clone);
+    expect(readFileSync(at(clone, skill), 'utf8')).toBe('old\r\ntext\r\n');
+
+    ok(lpm(clone, 'apm', 'install'));
+    expect(readFileSync(at(clone, skill), 'utf8')).toBe(current);
+    ok(apm(clone, 'uninstall', entry(clone)));
+    expect(existsSync(at(clone, skill))).toBe(false);
+  }, 180_000);
+
+  it('prefers the light-plan of the project, and works in a renamed copy with a newer package', () => {
+    const folder = tmp();
+    const project = at(folder, 'shop');
+    mkdirSync(project);
+    git(project, 'init', '-q');
+    const local = (root: string, name: string) => at(root, 'node_modules/light-plan/dist/apm/claude', name);
+    for (const type of ['all', 'pm']) {
+      const variant = variantFor(bundle, type);
+      renderApmPackage(variant, local(project, variant.name), { tools: true });
+    }
+    expect(packageDir(project, 'light-plan', true)).toBe(local(project, 'light-plan'));
+    const ref = './node_modules/light-plan/dist/apm/claude/light-plan';
+    for (const _ of [1, 2]) {
+      ok(lpm(project, 'apm', 'install', '--target', 'claude'));
+      expect(manifest(project).dependencies.apm).toEqual([ref]);
+      expect(readdirSync(at(project, '.claude/agents'))).toHaveLength(4);
+    }
+
+    const skill = '.claude/skills/lpm/SKILL.md';
+    const edited = '.claude/skills/lpm-delivery/SKILL.md';
+    writeFileSync(at(project, edited), 'my edit');
+    for (const command of [['install'], ['install', '--type', 'pm'], ['uninstall']]) {
+      const copy = at(folder, command.join(''));
+      cpSync(project, copy, { recursive: true });
+      for (const name of ['light-plan', 'light-plan-pm']) {
+        const file = at(local(copy, name), '.apm/skills/lpm/SKILL.md');
+        writeFileSync(file, `${readFileSync(file, 'utf8')}newer\n`);
+      }
+      ok(lpm(copy, 'apm', ...command));
+      expect(readFileSync(at(copy, edited), 'utf8'), command.join(' ')).toBe('my edit');
+      if (command[0] === 'uninstall') {
+        expect(existsSync(at(copy, skill))).toBe(false);
+        expect(existsSync(at(copy, '.mcp.json'))).toBe(false);
+      } else {
+        expect(readFileSync(at(copy, skill), 'utf8').endsWith('newer\n')).toBe(true);
+        expect(manifest(copy).dependencies.apm).toHaveLength(1);
+      }
+    }
+  }, 180_000);
+
+  it('replaces the bundle of lpm 0.1.14, and keeps the other packages of the project', () => {
     const project = start();
     const other = tmp();
     mkdirSync(at(other, '.apm/skills/bar'), { recursive: true });
     writeFileSync(at(other, 'apm.yml'), 'name: other\nversion: 1.0.0\n');
     writeFileSync(at(other, '.apm/skills/bar/SKILL.md'), '---\nname: bar\ndescription: bar\n---\nbar\n');
-    const apm = (...args: string[]) => spawnSync('apm', args, { cwd: project, encoding: 'utf8' });
-    ok(apm('install', other, '--target', 'claude'));
-    renderApmPackage(variantFor(bundle, 'all'), at(project, '.lpm-apm', 'light-plan'), { tools: true });
-    ok(apm('install', './.lpm-apm/light-plan', '--target', 'claude'));
-
-    // A failed install leaves the old one in place.
-    const before = readFileSync(at(project, 'apm.lock.yaml'), 'utf8');
-    expect(lpm(project, 'apm', 'install', '--target', 'nosuch').status).not.toBe(0);
-    expect(existsSync(at(project, '.lpm-apm/light-plan/apm.yml'))).toBe(true);
-    expect(readFileSync(at(project, 'apm.lock.yaml'), 'utf8')).toBe(before);
+    ok(apm(project, 'install', other, '--target', 'claude'));
+    const source = at(tmp(), 'light-plan');
+    renderApmPackage(variantFor(bundle, 'all'), source, { tools: true });
+    ok(apm(source, 'pack', '--output', at(source, 'out')));
+    ok(apm(project, 'install', at(source, 'out', readdirSync(at(source, 'out'))[0]!), '--target', 'claude'));
+    expect(hasBundle(project)).toBe(true);
 
     ok(lpm(project, 'apm', 'install'));
-    expect(existsSync(at(project, '.lpm-apm'))).toBe(false);
-    expect(manifest(project).dependencies.apm).toHaveLength(1);
-    // The other package needs the two folders of apm.
-    expect(existsSync(at(project, 'apm_modules'))).toBe(true);
-    expect(existsSync(at(project, '.apm-local'))).toBe(true);
-    expect(existsSync(at(project, '.claude/skills/lpm/SKILL.md'))).toBe(true);
-    ok(apm('install', '--frozen'));
+    expect(hasBundle(project)).toBe(false);
+    expect(manifest(project).dependencies.apm).toHaveLength(2);
+    ok(apm(project, 'install', '--frozen'));
+    ok(apm(project, 'audit', '--ci'));
 
-    ok(lpm(project, 'apm', 'uninstall'));
+    ok(apm(project, 'uninstall', entry(project)));
     expect(readdirSync(at(project, '.claude/skills'))).toEqual(['bar']);
-    ok(apm('install', '--frozen'));
-    ok(apm('audit', '--ci'));
   }, 180_000);
 
-  it('replaces an install of lpm 0.1.13 whose .lpm-apm someone deleted, in a fresh clone', () => {
-    const project = start();
-    const apm = (...args: string[]) => spawnSync('apm', args, { cwd: project, encoding: 'utf8' });
-    renderApmPackage(variantFor(bundle, 'all'), at(project, '.lpm-apm', 'light-plan'), { tools: true });
-    ok(apm('install', './.lpm-apm/light-plan', '--target', 'claude'));
-    for (const name of ['.lpm-apm', 'apm_modules', '.apm-local']) rmSync(at(project, name), { recursive: true });
-
-    const edited = at(project, '.claude/skills/lpm-delivery/SKILL.md');
-    writeFileSync(edited, 'my edit');
-
-    expect(ok(lpm(project, 'apm', 'install', '--type', 'pm'))).toContain('lpm-delivery/SKILL.md');
-    expectClean(project);
-    expect(manifest(project).dependencies.apm).toEqual([]);
-    expect(readdirSync(at(project, '.claude/agents'))).toEqual(['lpm-planner.md']);
-    expect(readFileSync(edited, 'utf8')).toBe('my edit');
-    ok(apm('install', '--frozen'));
-  }, 180_000);
-
-  it('keeps two harnesses through an upgrade, and passes the checks of apm', () => {
-    const project = start();
-    const apm = (...args: string[]) => spawnSync('apm', args, { cwd: project, encoding: 'utf8' });
-    ok(lpm(project, 'apm', 'install', '--target', 'claude,copilot'));
-    expectClean(project);
-    ok(apm('install', '--frozen'));
-    ok(apm('audit', '--ci'));
-    ok(lpm(project, 'apm', 'install', '--type', 'pm'));
-    expect(existsSync(at(project, '.claude/agents/lpm-planner.md'))).toBe(true);
-    expect(existsSync(at(project, '.github/agents/lpm-planner.agent.md'))).toBe(true);
-    ok(apm('install', '--frozen'));
+  it('replaces the package of lpm 0.1.13, also after someone deleted .lpm-apm', () => {
+    for (const lost of [false, true]) {
+      const project = start();
+      renderApmPackage(variantFor(bundle, 'all'), at(project, '.lpm-apm', 'light-plan'), { tools: true });
+      ok(apm(project, 'install', './.lpm-apm/light-plan', '--target', 'claude'));
+      if (lost) {
+        for (const name of ['.lpm-apm', 'apm_modules', '.apm-local']) rmSync(at(project, name), { recursive: true });
+      }
+      ok(lpm(project, 'apm', 'install', '--type', 'pm'));
+      expect(existsSync(at(project, '.lpm-apm'))).toBe(false);
+      expect(manifest(project).dependencies.apm).toEqual([packageRef(project, shipped('claude', 'light-plan-pm'))]);
+      expect(readdirSync(at(project, '.claude/agents'))).toEqual(['lpm-planner.md']);
+      ok(apm(project, 'install', '--frozen'));
+    }
   }, 180_000);
 });

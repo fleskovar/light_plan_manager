@@ -3001,9 +3001,9 @@ each host's layout actually is and where that was verified from.
 
 If you manage agent configuration with Microsoft's
 [apm](https://github.com/microsoft/apm) (Agent Package Manager),
-`lpm apm install` renders light-plan's agents, skills, instructions and MCP
-server as an APM package in a temporary folder, installs it with apm, and
-deletes the folder:
+`lpm apm install` installs light-plan's agents, skills, instructions and MCP
+server as an APM package. The package ships with lpm, and apm installs it from
+there:
 
 ```bash
 lpm apm install --target claude,copilot   # every role, and again after each light-plan upgrade
@@ -3011,9 +3011,10 @@ lpm apm install --type developer          # the developer and review agents only
 lpm apm uninstall                         # remove it again
 ```
 
-Commit `apm.yml`, `apm.lock.yaml` and the installed files, for example `.claude/`
-and `.mcp.json`. A plain `apm install` does not create the installed files in
-another clone. An update keeps each file that you edited. APM has no flavors, so each
+Commit `apm.yml` and `apm.lock.yaml`. apm manages the files like those of any
+other package: `apm uninstall <path>`, with the path that `apm.yml` lists,
+removes them without lpm. For a team, run `npm install -D light-plan`, so that
+the path is the same in every clone. APM has no flavors, so each
 role is a package of its own: `light-plan`, `light-plan-developer` and
 `light-plan-pm`. `lpm apm build --dir <path>` renders all three for publishing
 in a git repository. [`docs/apm.md`](docs/apm.md) has the details, including
@@ -3199,7 +3200,7 @@ still refused.
 | `lpm agent` | Install the agents, skills and MCP config into a project. `--target`, `--type`, `--project`, `--global`, `--dir`, `--name`, `--user`, `--profile`, `--read-only`, `--no-mcp`, `--force`, `--dry-run` |
 | `lpm upgrade` | Upgrade light-plan to the latest version on the npm registry. `--check` compares the versions and installs nothing |
 | `lpm hcm init` / `build` / `remove` | Register the agents, skills and MCP server as hcm bundles; render them without registering; unregister them. `--dir`, `--dev` |
-| `lpm apm install` / `uninstall` / `build` | `install` installs the APM package with Microsoft's apm and leaves no copy of the package in the project. `uninstall` removes it. `build` renders the packages for publishing. `--type`, `--target`, `--project`, `--dir`, `--tools` |
+| `lpm apm install` / `uninstall` / `build` | `install` runs Microsoft's apm on the APM package that ships with lpm. `uninstall` removes it. `build` renders the packages for publishing. `--type`, `--target`, `--project`, `--dir`, `--tools` |
 
 `lpm check` exits 1 when errors remain, so it drops straight into CI or a
 pre-commit hook. Run `lpm <command> --help` for full options.
@@ -4405,7 +4406,7 @@ as from a POSIX shell — GNU Make and Node are all it needs (on Windows,
 Without Make, the same steps are npm scripts:
 
 ```bash
-npm run build          # compile src/ to dist/
+npm run build          # compile src/ to dist/, and render the APM packages to dist/apm/
 npm run typecheck      # src + tests
 npm test               # builds, then runs vitest (unit + end-to-end CLI + API)
 

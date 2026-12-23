@@ -2,8 +2,9 @@
 
 `lpm apm install` installs the light-plan agents, skills, instructions and MCP
 server into a project with [apm](https://github.com/microsoft/apm), the Agent
-Package Manager of Microsoft. It renders an APM package from `assets/` into
-a temporary folder, installs the package with apm, and deletes the folder.
+Package Manager of Microsoft. The npm package `light-plan` ships the rendered
+APM packages. `lpm apm install` runs `apm install` on the package in the folder
+where `lpm` is installed, and copies no package into the project itself.
 `lpm apm` is an
 alternative to [`lpm hcm`](hcm.md) and to [`lpm agent`](../README.md#working-with-agents).
 
@@ -18,13 +19,12 @@ Install apm with the instructions in its repository. Then, in a project:
 lpm apm install --target claude            # every role, for Claude Code
 lpm apm install --target claude,copilot    # for two harnesses
 lpm apm install --type developer           # the developer role only
-lpm apm uninstall                          # remove the light-plan package
+apm uninstall <path from apm.yml>          # remove light-plan, without lpm
 ```
 
-Commit `apm.yml`, `apm.lock.yaml` and the installed files, for example
-`.claude/` and `.mcp.json`. A teammate gets the files from git. A plain
-`apm install` does not create them in another clone. Run `lpm apm install`
-again after you upgrade light-plan.
+Commit `apm.yml` and `apm.lock.yaml`. After you upgrade light-plan, run
+`lpm apm install` again. A plain `apm install` also works while the path in
+`apm.yml` stays the same.
 
 The MCP server starts as `lpm mcp`. Each person who runs an agent needs `lpm`
 on the PATH: `npm install -g light-plan`.
@@ -33,8 +33,8 @@ on the PATH: `npm install -g light-plan`.
 
 | Command | What it does |
 | --- | --- |
-| `lpm apm install` | Renders the package in a temporary folder, packs it with `apm pack`, runs `apm install <bundle>` in the project, and deletes the temporary folder. |
-| `lpm apm uninstall` | Deletes the installed files and the MCP server, and removes their rows from `apm.lock.yaml`. |
+| `lpm apm install` | Removes the package of an older lpm or of another role, then runs `apm install <path>` on the shipped package. |
+| `lpm apm uninstall` | Runs `apm uninstall <path>` for each light-plan package that `apm.yml` lists. |
 | `lpm apm build --dir <path>` | Renders every package into `<path>/<package>` and installs nothing. Use it to publish the packages. |
 
 The options:
@@ -47,24 +47,25 @@ The options:
 | `--dir` | a path | none | `build` only: the folder that receives the packages. `build` requires it, and `install` refuses it. |
 | `--tools` | flag | off | Keeps the key `tools` of each agent. See section 5. |
 
-Without `--target`, `lpm apm install` uses the first of these sources that
-names a target:
+`lpm apm install` installs for the targets of `--target` and for the targets that
+the key `targets` in `apm.yml` lists. Without both, it uses the harnesses that
+`apm targets` detects in the project. When no source names a target, the command
+stops with an error and changes nothing.
 
-1. The targets of the last light-plan install, which `apm.lock.yaml` records.
-2. The key `targets` in `apm.yml` of the project.
-3. The harnesses that `apm targets` detects in the project.
+After an install, `lpm` adds the installed targets to the key `targets` in
+`apm.yml`. A plain `apm install` reads that key, so it deploys to the same
+harnesses. The key applies to every apm package of the project. To drop a
+harness, remove it from the key and run `lpm apm install`.
 
-When no source names a target, the command stops with an error and changes
-nothing. `lpm apm install` passes the exit code of `apm install` through.
-
-After an install, `lpm` writes the targets to the key `targets` in `apm.yml` when
-the file has no such key. Without the key, a plain `apm install` stops in a
-project where it detects two harnesses.
+`lpm apm install` passes the exit code of `apm install` through.
 
 ## 3. What a package holds
 
 `lpm apm` renders one package for each bundle in `assets/hcm/`. Today that is
-the bundle `light-plan`. The package folder holds these files:
+the bundle `light-plan`. `npm run build` renders each package two times, with
+`scripts/apm-packages.mjs`: into `dist/apm/any/` without the tools of the agents,
+and into `dist/apm/claude/` with them. Section 5 describes the difference. A
+package folder holds these files:
 
 | Package file | Source | Where apm deploys it for Claude Code | Where apm deploys it for Copilot |
 | --- | --- | --- | --- |
@@ -131,60 +132,77 @@ first install. Without the key, each agent gets the default tools of its
 harness. For example, `lpm-reviewer` then has the tools that edit files. Its
 prompt still tells it not to change code.
 
-`lpm apm build` leaves the key out unless you pass `--tools`.
+`lpm apm install` selects `dist/apm/claude/` when it keeps the key, and
+`dist/apm/any/` when it does not. `lpm apm build` leaves the key out unless you
+pass `--tools`.
 
 ## 6. What stays in the project
 
-`lpm apm install` leaves these files in the project:
+`lpm apm install` leaves the same files as each apm package from a path:
 
-| File | Written by | Contents |
+| File | In git | Contents |
 | --- | --- | --- |
-| `.claude/`, `.github/`, `.agents/` and the folders of other targets | apm | The agents, skills and instructions. |
-| `.mcp.json` or the config file of another host | apm | The MCP server `light-plan`. |
-| `apm.lock.yaml` | apm and lpm | The path and the hash of each installed file. |
-| `apm.yml` | apm and lpm | The apm manifest of the project. apm creates it when it does not exist. It does not list light-plan. `lpm apm uninstall` keeps this file. |
+| `apm.yml` | yes | The path of the light-plan package, and the key `targets`. |
+| `apm.lock.yaml` | yes | The path and the hash of each installed file. |
+| `.claude/`, `.github/` and the folders of other targets | your choice | The agents, skills and instructions. |
+| `.mcp.json` or the config file of another host | your choice | The MCP server `light-plan`. |
+| `apm_modules/` | no, apm adds it to `.gitignore` | A copy of each installed package. |
+| `.apm-local/` | no, it has its own `.gitignore` | The id that apm uses to prove which files it wrote. |
 
-The command leaves no copy of the package. Two folders of apm remain only in
-these cases:
+Do not delete `.apm-local/`. Without it, apm refuses to replace a file that
+differs from the package. apm 1.0 also writes a marking to `.gitattributes`, and
+removes it at the uninstall.
 
-- `.apm-local/` holds an id of the checkout that apm uses for its cleanup.
-  `lpm apm` deletes this folder when light-plan is all that apm manages in the
-  project. A project with other apm packages keeps it. The next update then
-  prints the apm message "Set aside MCP write evidence". The message is
-  expected, and the update still completes.
-- `apm_modules/` holds the sources of other apm packages. For the targets
-  `codex`, `cursor` and `gemini`, apm also writes three instruction files of
-  light-plan to `apm_modules/<package>/`. `apm compile` reads them there.
+**The path in `apm.yml`.** apm reads the package from this path at each install:
 
-To publish the packages instead, run `lpm apm build --dir <folder>`, commit the
-folder in a git repository and tag it. A project then installs one package with
-`apm install <owner>/<repo>/<package>#<tag>`. This repository does not publish
-the packages, and this git form is not tested.
+| Where light-plan is installed | Path | Valid for |
+| --- | --- | --- |
+| `node_modules/` of the project (`npm install -D light-plan`) | `./node_modules/light-plan/dist/apm/...` | Each clone, after `npm install`. |
+| Globally, under the home folder | `~/...` | Each machine with the same npm folder under the home folder. |
+| Globally, elsewhere | An absolute path | Each machine with the same folder. |
 
-**Updates.** `lpm apm install` deletes the files of the last install and then
-installs the new package. A file that the new package does not hold is gone
-after the update. `lpm` first runs `apm install <bundle> --dry-run` and stops
-when apm refuses, for example for an unknown target. When the install itself
-fails, `lpm` restores the deleted files and `apm.lock.yaml`.
+When the path does not exist on a machine, `apm install` exits 1 there, also for
+the other packages of the project. `lpm apm install` writes the correct path. A
+team with different operating systems therefore needs the first row. When the
+project has light-plan in its `node_modules/`, a global `lpm` uses that package. `lpm apm
+install` refuses to run from the cache of `npx`, because npm can delete it.
 
-**Edited files.** `lpm` compares each file with its hash in `apm.lock.yaml`.
-It keeps a file that you edited, and prints its name. To get the light-plan
-version, delete the file and run `lpm apm install`.
+**Updates.** `lpm apm install` first runs `apm install --dry-run` and stops when
+apm refuses, for example for an unknown target. apm replaces changed files,
+deletes retired files and keeps a file that you edited.
 
-**Uninstall.** Use `lpm apm uninstall`. `apm uninstall` cannot remove the files
-of a bundle in apm 0.39.1. `lpm` removes the MCP server from `.mcp.json` and
-`.cursor/mcp.json`. For another host, it prints the name of the target, and you
-remove the server from the config of that host.
+**Clones, copies and renamed projects.** apm records which files it wrote for one
+folder on one machine. In a fresh clone with committed files, or in a project
+that someone copied or renamed, apm refuses an installed file that differs from
+the package. The file is from an older version, or the checkout changed its line
+endings to CRLF. `lpm apm install` and `lpm apm uninstall` then move the installed
+files aside and run apm one more time. The hash in `apm.lock.yaml` shows which
+files someone edited, and `lpm` puts those files back. Plain `apm` stops instead
+and prints the files to delete. A project that does not commit the installed
+files does not have this problem in a fresh clone.
+
+**Uninstall.** Run `apm uninstall <path>` with the path that `apm.yml` lists, or
+`lpm apm uninstall`. Both remove the installed files, the MCP server and the
+entry. apm does not need `lpm` for this, also when light-plan is no longer
+installed on the machine. In a clone, a copy or a renamed project, plain `apm`
+can ask for `--trust-lockfile` or for the deletion of the listed files. `lpm apm
+uninstall` does that work. Do not run `apm uninstall light-plan`: apm reads
+`light-plan` as the name of the MCP server and refuses.
+
+**Projects from lpm 0.1.14.** This version installed a bundle, which apm cannot
+uninstall. Run `lpm apm install` or `lpm apm uninstall` one time. `lpm` deletes
+the bundle files that match their hash and removes the MCP server and the
+lockfile rows. When apm then fails, `lpm` restores them. `lpm` keeps a file that
+you edited.
 
 **Projects from lpm 0.1.13 and earlier.** These versions wrote the package to
-`.lpm-apm/` and listed it in `apm.yml`. `lpm apm install` and
-`lpm apm uninstall` first uninstall that package and delete its folder. They
-also delete `apm_modules/` when it is empty. The line `apm_modules/` that apm
-added to `.gitignore` stays. When someone already deleted `.lpm-apm/`, `lpm`
-passes `--trust-lockfile` to `apm uninstall`. In a fresh clone, apm 0.39.1 keeps
-the files in that case. `lpm` then deletes each file that matches its hash in
-`apm.lock.yaml` and that no other package records. If the install of the new package fails
-after this step, run `lpm apm install` again.
+`.lpm-apm/` of the project. `lpm apm install` and `lpm apm uninstall` uninstall
+that package and delete the folder, also when someone already deleted it.
+
+To publish the packages, run `lpm apm build --dir <folder>`, commit the folder in
+a git repository and tag it. A project then installs one package with
+`apm install <owner>/<repo>/<package>#<tag>`. This repository does not publish
+the packages.
 
 ## 7. Design decisions
 
@@ -195,31 +213,26 @@ after this step, run `lpm apm install` again.
   asset in the package is fixed by APM, so `src/cli/commands/apm/package.ts`
   sets it by the kind of the asset. A kind or a shipped file without an APM
   place stops the render with an error.
-- **The package is installed as a bundle from a temporary folder.** apm has two
-  forms for a local package. A path dependency is listed in `apm.yml`, and each
-  later `apm install` reads the folder again. When the folder is gone, apm
-  0.39.1 exits 1. A bundle from `apm pack` is copied once and is not listed in
-  `apm.yml`, so `lpm` can delete the folder. The cost is that `apm install`
-  does not create the files in a new clone, so the project commits them.
-- **`lpm` edits `apm.lock.yaml` for its own files.** apm 0.39.1 skips a changed
-  file when it installs a bundle again, keeps a retired file, and cannot
-  uninstall. `src/cli/commands/apm/bundle-state.ts` deletes the files and their
-  rows before an install and at an uninstall. `apm install --frozen` and
-  `apm audit --ci` accept the result. `lpm` does not use
-  `apm install --force`, because that option also overwrites files that the
-  user wrote.
-- **The name decides which files are light-plan's.** apm records the owner
-  `local-bundle` for the files of every bundle. `lpm` removes a file only when
-  its agent, skill or instruction has a name that light-plan ships, or the name
-  `lpm` or a name that starts with `lpm-`. The file must also match its hash.
+- **apm reads the package where `lpm` is installed.** The packages ship in the
+  npm package, so an upgrade of light-plan replaces them in place. `apm install`
+  updates them and `apm uninstall` removes them, without `lpm`. The project holds
+  no copy that `lpm` manages. The cost is a path in `apm.yml` that depends on the
+  place of the npm install.
+- **No bundle and no temporary folder.** lpm 0.1.14 installed a bundle from a
+  temporary folder. apm cannot uninstall a bundle, and the maintainers closed
+  the request (https://github.com/microsoft/apm/issues/3887) as not planned. A
+  path dependency on a deleted folder makes `apm install` exit 1.
+- **`lpm` edits installed files in two cases only.** It removes the bundle of
+  lpm 0.1.14, and it moves the installed files aside when apm refuses them.
+  `src/cli/commands/apm/bundle-state.ts` holds both. `lpm` does not use
+  `apm install --force`, because that option also overwrites files that the user
+  wrote.
 - **One package per role.** A project selects a role by the package that it
   installs. `lpm apm install` keeps one package, so `--type` switches the role.
-  apm refuses an MCP server that a bundle with another name supplied, so `lpm`
-  writes the new package name to the key `mcp_config_provenance` in
-  `apm.lock.yaml` first.
-- **The MCP server is a dependency of the package.** `apm pack` writes it to the
-  `.mcp.json` of the bundle, and apm configures it for each target. A project
-  that installs a published package gets the server of a direct dependency.
+  It uninstalls the old package first, because apm stores a local package under
+  its folder name and two versions of one package collide there.
+- **The MCP server is a dependency of the package.** apm configures the server of
+  a direct dependency for each target.
   apm holds back the server of a transitive dependency until the project
   declares it or passes `--trust-transitive-mcp`.
 - **apm is a command.** `lpm apm` runs `apm` as a subprocess. It
@@ -229,19 +242,16 @@ after this step, run `lpm apm install` again.
 
 ## 8. Verification and sources
 
-Verified with apm 0.39.1 on Windows on 2026-12-22, in test projects:
+Verified with apm 0.39.1 and 1.0.1 on Windows on 2026-12-23, in test projects:
 
-- A bundle installs agents, skills, instructions and the MCP server, and
-  `apm.yml` does not list it.
-- A path dependency with a deleted folder makes `apm install` exit 1.
-- `apm uninstall` refuses the name of a bundle.
-- `apm install --frozen` and `apm audit --ci` exit 0 after `lpm` removed its
-  rows from `apm.lock.yaml`.
-- Another path dependency and another bundle stay installed through an update
-  and an uninstall of light-plan.
+- `apm install <path>` installs the package, also from a path with spaces.
+- After a change of the package folder, a plain `apm install` deploys the new
+  files and deletes the retired ones.
+- `apm uninstall <path>` removes the files and the MCP server, also after the
+  package folder is deleted.
 
-`test/apm.test.ts` checks the render on every run. Its last two cases install and
-uninstall with apm, and they run only on a machine where `apm` is on the PATH.
+`test/apm.test.ts` checks the render on every run. The group
+`lpm apm with apm` installs and uninstalls with apm, and it runs only on a machine where `apm` is on the PATH.
 
 Sources:
 

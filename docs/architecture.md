@@ -1351,12 +1351,11 @@ Things to keep true here:
   `src/cli/commands/apm/package.ts` reads `assets/hcm/<name>.yml` and its shipped
   folder, and writes `apm.yml` and `.apm/` with the places that APM fixes. A
   new asset kind or a new shipped file needs a place there, or the render
-  stops with an error. `lpm apm install` renders into a temporary folder, packs
-  it with `apm pack` and installs the bundle, so no package stays in the
-  project. apm cannot update or uninstall a bundle, so
-  `src/cli/commands/apm/bundle-state.ts` deletes the recorded files and their
-  rows in `apm.lock.yaml`. It keeps each file whose hash changed. apm is run as
-  a command. See `docs/apm.md`.
+  stops with an error. `npm run build` renders the packages into
+  `dist/apm/`, and `lpm apm install` runs `apm install` on that folder. The
+  project holds only the path, so apm updates and uninstalls the package
+  itself. `src/cli/commands/apm/bundle-state.ts` removes the bundle that lpm
+  0.1.14 installed. apm is run as a command. See `docs/apm.md`.
 - **An install never destroys what was there.** `install.ts` adds to a directory,
   merges a JSON config leaving its other keys alone, and replaces a delimited
   block in place rather than appending a second one. Only a byte-identical file
