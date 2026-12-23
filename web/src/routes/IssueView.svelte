@@ -538,7 +538,7 @@
           aria-label="Comments"
           style:flex-basis={stacked ? undefined : `${(1 - layout.split) * 100}%`}
         >
-          <Comments id={node.id} fill={!stacked} bind:draft={commentDraft} onerror={(error) => workspace.report(error)} />
+          <Comments id={node.id} reads={workspace.reads} fill={!stacked} bind:draft={commentDraft} onerror={(error) => workspace.report(error)} />
         </section>
       </div>
     </div>

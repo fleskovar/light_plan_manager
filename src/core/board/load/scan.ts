@@ -94,7 +94,7 @@ export function scanDir(
     if (stamp) ctx.stamps.set(file, stamp);
 
     let parsed;
-    const cached = ctx.cache?.get(file);
+    const cached = ctx.cache?.get(file, stamp);
     if (cached) {
       parsed = { data: cached.data, body: cached.body, hadFrontmatter: true };
     } else {
@@ -121,7 +121,7 @@ export function scanDir(
         continue;
       }
 
-      ctx.cache?.set(file, { data: parsed.data, body: parsed.body });
+      ctx.cache?.set(file, { data: parsed.data, body: parsed.body }, stamp);
     }
 
     raws.push({

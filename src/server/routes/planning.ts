@@ -11,7 +11,7 @@ import {
 import type { Planning, QueueSequenceDto } from '../../shared/index.js';
 import { toQueueSequence } from '../../sync/dto.js';
 import { pullBeforeWrite } from '../git.js';
-import { readBoard } from '../board-cache.js';
+import { readBoard, readBoardShared } from '../board-cache.js';
 import { HttpError, readJson, sendJson } from '../http/respond.js';
 import type { Router } from '../http/router.js';
 
@@ -37,8 +37,8 @@ import type { Router } from '../http/router.js';
  * afterwards.
  */
 export function planningRoutes(router: Router, paths: BoardPaths): void {
-  router.get('/api/queue', ({ res, query }) => {
-    const board = readBoard(paths);
+  router.get('/api/queue', async ({ res, query }) => {
+    const board = await readBoardShared(paths);
     const wanted = query.get('resource');
     // The editor shows the whole board whoever is looking, as the panel always
     // has: no profile scope, and nothing parked asked back for.

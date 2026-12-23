@@ -264,7 +264,7 @@
       {/if}
 
       {#if !expandedBody}
-        <Comments id={node.id} onerror={(error) => workspace.report(error)} />
+        <Comments id={node.id} reads={workspace.reads} onerror={(error) => workspace.report(error)} />
 
         <div class="actions">
           {#if node.kind === 'issue'}

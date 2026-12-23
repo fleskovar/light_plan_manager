@@ -83,11 +83,15 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
+  return read<T>(await call(path, init));
+}
+
+/** Send a request. The promise rejects only when no answer arrives. */
+async function call(path: string, init?: RequestInit): Promise<Response> {
   try {
-    response = await fetch(path, {
+    return await fetch(path, {
       ...init,
-      headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+      headers: init?.body ? { 'content-type': 'application/json' } : init?.headers,
     });
   } catch (error) {
     throw new ApiError(
@@ -96,7 +100,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       0,
     );
   }
+}
 
+/** The JSON body of an answer. Throws an `ApiError` for an answer that reports an error. */
+async function read<T>(response: Response): Promise<T> {
   const body = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     const problem = (body ?? {}) as ApiErrorBody;
@@ -109,6 +116,32 @@ const send = (method: string, body?: unknown): RequestInit => ({
   method,
   body: body === undefined ? undefined : JSON.stringify(body),
 });
+
+/** An answer of `GET /api/board`. `snapshot` is null when the board is still the one that `etag` names. */
+export interface BoardReply {
+  snapshot: BoardSnapshot | null;
+  etag: string | null;
+}
+
+/** How long a request of the poll waits for its answer. After that, the next poll asks again. */
+const POLL_TIMEOUT = 60_000;
+
+/**
+ * Read the board. With `etag`, the tag of the snapshot that the caller holds,
+ * the server answers 304 without a body while the board is unchanged. With
+ * `poll`, the request ends after `POLL_TIMEOUT`.
+ */
+async function readBoard(etag: string | null = null, poll = false): Promise<BoardReply> {
+  const response = await call('/api/board', {
+    ...(etag ? { headers: { 'if-none-match': etag } } : {}),
+    ...(poll ? { signal: AbortSignal.timeout(POLL_TIMEOUT) } : {}),
+  });
+  if (response.status === 304) return { snapshot: null, etag };
+  const snapshot = await read<BoardSnapshot | null>(response);
+  // `read` gives null for a body that ended early. That is not "unchanged".
+  if (!snapshot) throw new ApiError('The server sent no board');
+  return { snapshot, etag: response.headers.get('etag') };
+}
 
 /**
  * Stream a sync over the server's event-stream route.
@@ -215,6 +248,8 @@ export const api = {
   me: (): Promise<CurrentUserDto> => request('/api/me'),
 
   board: (): Promise<BoardSnapshot> => request('/api/board'),
+  /** The board and its tag, for a caller that reads it again and again. */
+  readBoard,
 
   // The engine's own queue sequence, for one resource or (no id) the whole
   // team — what the queue panel numbers its cards by.
@@ -303,7 +338,7 @@ export const api = {
   // record what already happened, so holding them back until Push would risk
   // losing them.
   comments: (id: string): Promise<{ comments: CommentDto[] }> =>
-    request(`/api/documents/${encodeURIComponent(id)}/comments`),
+    request(`/api/documents/${encodeURIComponent(id)}/comments`, { signal: AbortSignal.timeout(POLL_TIMEOUT) }),
 
   addComment: (id: string, body: string): Promise<{ comment: CommentDto; total: number }> =>
     request(`/api/documents/${encodeURIComponent(id)}/comments`, send('POST', { body })),

@@ -50,6 +50,12 @@ import { firedBetween } from '$lib/board/actions.js';
  * watcher underneath that poll (the engine's four runtime dependencies do not
  * include one), so "constantly" means every `AUTO_PULL_INTERVAL`, not the
  * instant a byte changes on disk.
+ *
+ * Several windows can be open on one server, so a poll must stay cheap. One poll
+ * runs at a time. Each poll sends the tag of the snapshot that the workspace
+ * holds, and the server answers 304 while the board is unchanged. The snapshot,
+ * the nodes and the index then stay the same objects, and nothing on screen is
+ * drawn again. A part of the app that must refresh on each poll reads `reads`.
  */
 const AUTOSAVE_DELAY = 1500;
 const AUTO_PULL_INTERVAL = 5000;
@@ -118,6 +124,13 @@ export class Workspace {
    */
   syncBadges = $state<Record<string, SyncBadge>>({});
 
+  /**
+   * Counts the completed reads of the board, a poll that found no change
+   * included. The snapshot does not hold the comments, so the comment list
+   * reads this counter to know when to ask for them again.
+   */
+  reads = $state(0);
+
   readonly selection = new Selection();
 
   /** Read mode or edit mode, and the active item of edit mode. Never saved. */
@@ -150,6 +163,12 @@ export class Workspace {
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #pushTimer: ReturnType<typeof setTimeout> | null = null;
   #pullTimer: ReturnType<typeof setInterval> | null = null;
+  /** The tag of `snapshot`, or null when the next poll must read the whole board. */
+  #etag: string | null = null;
+  /** True while a poll waits for its answer. */
+  #polling = false;
+  /** Counts what replaced or changed the board here, so a poll can tell that its answer is late. */
+  #epoch = 0;
   #noticeId = 0;
   #tempSequence = 0;
 
@@ -361,8 +380,15 @@ export class Workspace {
     this.status = 'loading';
     try {
       await settling;
-      const [snapshot, view] = await Promise.all([api.board(), api.loadView(viewId)]);
-      this.snapshot = snapshot;
+      // Sent with the other two, so that one load of the board on the server
+      // answers all three.
+      void api
+        .me()
+        .then((user) => (this.me = user.id))
+        .catch(() => {});
+      const [board, view] = await Promise.all([this.#readWhole(), api.loadView(viewId)]);
+      const { snapshot } = board;
+      this.#hold(board);
       this.#baseline = completeView(view);
       this.view = structuredClone(this.#baseline);
       this.viewDirty = false;
@@ -377,10 +403,20 @@ export class Workspace {
     // There is no manual Pull button to press instead, so the poll starts on
     // its own the moment the board is open — see the class comment.
     if (this.#watching) this.#startAutoPull();
-    void api
-      .me()
-      .then((user) => (this.me = user.id))
-      .catch(() => {});
+  }
+
+  /** Read the board without a tag, so the answer always holds a snapshot. */
+  async #readWhole(): Promise<{ snapshot: BoardSnapshot; etag: string | null }> {
+    const { snapshot, etag } = await api.readBoard();
+    if (!snapshot) throw new ApiError('The server sent no board');
+    return { snapshot, etag };
+  }
+
+  /** Replace the snapshot. `etag` is null for a snapshot that did not come from `GET /api/board`. */
+  #hold(board: { snapshot: BoardSnapshot; etag: string | null }): void {
+    this.snapshot = board.snapshot;
+    this.#etag = board.etag;
+    this.#epoch += 1;
   }
 
   /** Open the view and record a failure in `failed`, for a caller that cannot await. */
@@ -416,8 +452,9 @@ export class Workspace {
     if (!this.view) return;
     this.status = 'loading';
     try {
-      this.snapshot = await api.board();
+      this.#hold(await this.#readWhole());
       this.#rebuildFollowing();
+      this.reads += 1;
       if (!silent) this.notify('info', 'Pulled the latest board');
     } catch (error) {
       this.report(error);
@@ -446,17 +483,32 @@ export class Workspace {
    * no notice. Nobody asked for this one — every `AUTO_PULL_INTERVAL` did —
    * so it must not read as an action the way `pull()` does when a person
    * presses something.
+   *
+   * It does nothing while the last poll still waits. Without that rule, a
+   * server that needs longer than `AUTO_PULL_INTERVAL` gets more requests than
+   * it answers, and every window waits behind them.
    */
   async #backgroundPull(): Promise<void> {
-    if (!this.view) return;
+    if (!this.view || this.#polling) return;
+    this.#polling = true;
+    const epoch = this.#epoch;
     try {
-      const before = this.nodes;
-      this.snapshot = await api.board();
-      this.#rebuildFollowing();
-      this.#reportFiredActions(before);
+      const { snapshot, etag } = await api.readBoard(this.#etag, true);
+      // A push, a pull or a flag landed during the request, so this answer can
+      // be older than what the workspace holds. The next poll reads again.
+      if (epoch !== this.#epoch) return;
+      if (snapshot) {
+        const before = this.nodes;
+        this.#hold({ snapshot, etag });
+        this.#rebuildFollowing();
+        this.#reportFiredActions(before);
+      }
+      this.reads += 1;
     } catch {
       // A quiet poll failing is not worth interrupting anybody for; the next
       // tick tries again.
+    } finally {
+      this.#polling = false;
     }
   }
 
@@ -585,6 +637,9 @@ export class Workspace {
     try {
       const result = await api.setFlag(id, reason, comment);
       node.flag = result.flag;
+      // The nodes no longer match the snapshot, so the next poll must rebuild them.
+      this.#etag = null;
+      this.#epoch += 1;
       this.notify('info', reason === null ? `Cleared the flag on ${id}` : `Flagged ${id}`);
       return true;
     } catch (error) {
@@ -872,7 +927,7 @@ export class Workspace {
       // request carries the saved layout, so a push does not save the layout.
       const autoSave = this.#autoSave();
       const result = await api.push(this.#outgoing(autoSave));
-      this.snapshot = result.board;
+      this.#hold({ snapshot: result.board, etag: null });
       this.#baseline = result.view;
       this.view = completeView({
         ...($state.snapshot(view) as ViewDocument),

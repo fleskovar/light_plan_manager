@@ -8,7 +8,7 @@ import {
   viewIdFor,
   writeView,
 } from '../../core/index.js';
-import type { BoardSnapshot, ViewDocument, ViewMode, ViewSummary } from '../../shared/index.js';
+import type { ViewDocument, ViewMode, ViewSummary } from '../../shared/index.js';
 import { compactChanges, emptyView, summarize } from '../../shared/index.js';
 import { parseView } from './schema.js';
 
@@ -36,11 +36,17 @@ export function loadView(paths: BoardPaths, id: string): ViewDocument {
   return parseView(readView(paths, id), id);
 }
 
+/** The part of a board that `pruneView` reads. A `LoadedBoard` and a `BoardSnapshot` both have it. */
+export interface DrawnIds {
+  issues: readonly { id: string }[];
+  templates: readonly { id: string }[];
+}
+
 /**
  * Drop members and layout entries whose documents are gone. A view is a way of
  * looking at the board, so the board wins whenever the two disagree.
  */
-export function pruneView(view: ViewDocument, board: BoardSnapshot): ViewDocument {
+export function pruneView(view: ViewDocument, board: DrawnIds): ViewDocument {
   // Whichever collection the view is a canvas over. A registry view whose
   // members were checked against the issues would come back empty every time.
   const drawn = view.mode === 'templates' ? board.templates : board.issues;

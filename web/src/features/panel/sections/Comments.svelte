@@ -14,6 +14,8 @@
    */
   interface Props {
     id: string;
+    /** `Workspace.reads`. The list asks for the comments again when it changes. */
+    reads: number;
     onerror: (error: unknown) => void;
     /** The comment being written. Bindable, so a window can warn before it closes on one. */
     draft?: string;
@@ -24,9 +26,13 @@
     fill?: boolean;
   }
 
-  let { id, onerror, draft = $bindable(''), fill = false }: Props = $props();
+  let { id, reads, onerror, draft = $bindable(''), fill = false }: Props = $props();
 
   let comments = $state<CommentDto[]>([]);
+  /** True after the first answer for this document. */
+  let loaded = $state(false);
+  /** True when the first request for this document failed. */
+  let failed = $state(false);
   let busy = $state(false);
   let list = $state<HTMLElement | undefined>();
 
@@ -58,22 +64,60 @@
   /** A document that has never been pushed has nothing on disk to comment on. */
   const unsaved = $derived(isTempId(id));
 
-  $effect(() => {
-    const target = id;
-    if (isTempId(target)) {
-      show([]);
-      return;
+  // A derived value, so a new node object with the same id does not fetch again.
+  const target = $derived(id);
+
+  /** The id of the document whose comments are on screen. */
+  let current: string | null = null;
+  /** The document that a request asks for now, or null. */
+  let asking: string | null = null;
+  /** Counts the writes from here, so an answer that is older than a write is dropped. */
+  let writes = 0;
+
+  async function load(wanted: string): Promise<void> {
+    // One request at a time, so a slow server does not collect them.
+    if (asking === wanted) return;
+    asking = wanted;
+    const before = writes;
+    try {
+      const result = await api.comments(wanted);
+      // The panel may have moved on while this was in flight.
+      if (wanted !== current || before !== writes) return;
+      show(result.comments);
+      loaded = true;
+      failed = false;
+    } catch {
+      // Comments that are on screen already stay. The next poll asks again.
+      if (wanted === current) failed = true;
+    } finally {
+      if (asking === wanted) asking = null;
     }
-    void api
-      .comments(target)
-      .then((result) => {
-        // The panel may have moved on while this was in flight.
-        if (target === id) show(result.comments);
-      })
-      .catch(() => {
-        if (target === id) show([]);
-      });
+  }
+
+  $effect(() => {
+    void reads;
+    const wanted = target;
+    if (wanted !== current) {
+      current = wanted;
+      show([]);
+      loaded = false;
+      failed = false;
+    }
+    if (!isTempId(wanted)) void load(wanted);
   });
+
+  function retry(): void {
+    failed = false;
+    void load(target);
+  }
+
+  /** Read the list after a write from here. */
+  async function reload(): Promise<void> {
+    writes += 1;
+    show((await api.comments(id)).comments);
+    loaded = true;
+    failed = false;
+  }
 
   async function submit(): Promise<void> {
     const body = draft.trim();
@@ -83,7 +127,7 @@
       await api.addComment(id, body);
       // The reader wants to see the comment they just posted.
       atEnd = true;
-      show((await api.comments(id)).comments);
+      await reload();
       draft = '';
     } catch (error) {
       onerror(error instanceof ApiError ? error : new Error(String(error)));
@@ -95,7 +139,7 @@
   async function remove(index: number): Promise<void> {
     try {
       await api.deleteComment(id, index);
-      show((await api.comments(id)).comments);
+      await reload();
     } catch (error) {
       onerror(error);
     }
@@ -134,8 +178,15 @@
             </li>
           {/each}
         </ul>
-      {:else}
+      {:else if loaded}
         <p class="empty">No comments yet.</p>
+      {:else if failed}
+        <p class="empty" role="alert">
+          Could not load the comments.
+          <Button size="sm" onclick={retry}>Try again</Button>
+        </p>
+      {:else}
+        <p class="empty">Loading comments…</p>
       {/if}
     </div>
 

@@ -1,5 +1,5 @@
-import type { BoardPaths } from '../core/index.js';
-import { fetchBoardAsync, gitSyncOf, isOffline, loadConfig, pullBoard } from '../core/index.js';
+import type { BoardConfig, BoardPaths } from '../core/index.js';
+import { fetchBoardAsync, gitSyncOf, isOffline, pullBoard } from '../core/index.js';
 
 /**
  * Keeping the editor's board in step with its git remote.
@@ -19,9 +19,9 @@ const BACKGROUND_INTERVAL_MS = 20_000;
 const inFlight = new Set<string>();
 const startedAt = new Map<string, number>();
 
-export function pullInBackground(paths: BoardPaths): void {
-  const config = loadConfig(paths).config;
-  const sync = config ? gitSyncOf(config) : null;
+/** `config` is the config of the board that the caller loaded, so a poll does not parse it again. */
+export function pullInBackground(paths: BoardPaths, config: BoardConfig): void {
+  const sync = gitSyncOf(config);
   if (!sync || isOffline()) return;
   const key = paths.lpmDir;
   if (inFlight.has(key) || Date.now() - (startedAt.get(key) ?? 0) < BACKGROUND_INTERVAL_MS) return;

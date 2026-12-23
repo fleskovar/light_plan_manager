@@ -17,14 +17,25 @@ export class HttpError extends Error {
 }
 
 export function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body);
+  sendJsonText(res, status, JSON.stringify(body));
+}
+
+/** Send a body that is JSON text already. `etag` names this version of the body. */
+export function sendJsonText(res: ServerResponse, status: number, payload: string, etag?: string): void {
   res.writeHead(status, {
+    ...(etag ? { etag } : {}),
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload),
     // The API is local and mutates the working tree; nothing may be cached.
     'cache-control': 'no-store',
   });
   res.end(payload);
+}
+
+/** Answer that the client already holds the version `etag`. The answer has no body. */
+export function sendNotModified(res: ServerResponse, etag: string): void {
+  res.writeHead(304, { etag, 'cache-control': 'no-store' });
+  res.end();
 }
 
 /**

@@ -58,7 +58,7 @@ agent host reads. Refresh them with the route that installed them:
 | The project has | Route | Refresh command |
 | --- | --- | --- |
 | A folder `.hcm/` | hcm | `lpm hcm init`, then `hcm update light-plan` |
-| An `apm.yml` that lists `./.lpm-apm/<package>` | apm | `lpm apm install` |
+| An `apm.lock.yaml` that names `light-plan` | apm | `lpm apm install` |
 | Neither | `lpm agent` | `lpm agent --target <harness> --project --force` |
 
 Do not edit an installed file. An edited file stops `hcm update` for its

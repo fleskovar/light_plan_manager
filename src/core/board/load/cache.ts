@@ -1,4 +1,5 @@
-import { statSync } from 'node:fs';
+import type { DocStamp } from '../../storage/atomic.js';
+import { stampOf } from '../../storage/atomic.js';
 
 /**
  * Parsed document shaped the way `scanDir` needs it: frontmatter data and body,
@@ -50,13 +51,13 @@ export class DocumentCache {
    * window is always re-read even on a stat match, because a same-size rewrite
    * inside one coarse clock tick would otherwise serve stale data.
    *
+   * `stamp` is the stat of the file when the caller has it already, so a load
+   * does not stat each file twice.
+   *
    * Returns `undefined` on a miss — the caller reads, parses and stores.
    */
-  get(file: string): CachedDoc | undefined {
-    let stat;
-    try {
-      stat = statSync(file, { bigint: true });
-    } catch {
+  get(file: string, stamp: DocStamp | null = stampOf(file)): CachedDoc | undefined {
+    if (!stamp) {
       // File disappeared — cannot serve from cache.  Don't bump misses because
       // the caller will hit the normal read-error path.
       return undefined;
@@ -68,12 +69,12 @@ export class DocumentCache {
       return undefined;
     }
 
-    if (entry.mtimeNs !== stat.mtimeNs || entry.size !== Number(stat.size)) {
+    if (entry.mtimeNs !== stamp.mtimeNs || entry.size !== stamp.size) {
       this.misses++;
       return undefined;
     }
 
-    const fileAge = Date.now() - Number(stat.mtimeNs / 1_000_000n);
+    const fileAge = Date.now() - Number(stamp.mtimeNs / 1_000_000n);
     if (fileAge < this._windowMs) {
       // Inside the safety window — re-read regardless of stat match.
       this.misses++;
@@ -84,17 +85,16 @@ export class DocumentCache {
     return { data: entry.data, body: entry.body };
   }
 
-  /** Record a successful parse for `file`. Deep-freezes `data`. */
-  set(file: string, doc: CachedDoc): void {
-    let stat;
-    try {
-      stat = statSync(file, { bigint: true });
-    } catch {
-      return; // file vanished, don't cache
-    }
+  /**
+   * Record a successful parse for `file`. Deep-freezes `data`. Pass the `stamp`
+   * that was taken before the read: a write between the read and a later stat
+   * would store the old content under the new stamp.
+   */
+  set(file: string, doc: CachedDoc, stamp: DocStamp | null = stampOf(file)): void {
+    if (!stamp) return; // file vanished, don't cache
     this._cache.set(file, {
-      mtimeNs: stat.mtimeNs,
-      size: Number(stat.size),
+      mtimeNs: stamp.mtimeNs,
+      size: stamp.size,
       data: deepFreeze(doc.data),
       body: doc.body,
     });

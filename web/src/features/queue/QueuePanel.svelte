@@ -92,6 +92,9 @@
   const sequence = new QueueSequence();
   $effect(() => {
     const snapshot = workspace.snapshot;
+    // A poll that finds no change keeps the snapshot. The counter lets a failed
+    // request run again after that poll.
+    void workspace.reads;
     if (snapshot) void sequence.refresh(snapshot, queueFor);
   });
 

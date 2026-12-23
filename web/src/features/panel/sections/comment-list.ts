@@ -4,9 +4,8 @@ import type { CommentDto } from '$shared';
  * Two rules for the comment list, kept out of `Comments.svelte` so they can be
  * tested without a DOM.
  *
- * The component fetches the comments again whenever its `id` prop is read
- * anew, and the issue window re-reads it on each board poll, every five
- * seconds. Without these rules each poll replaced the list and scrolled it
+ * The component fetches the comments again after each poll of the board, every
+ * five seconds, because the snapshot of the board does not hold them. Without these rules each poll replaced the list and scrolled it
  * to the end, so a reader could not stay on an older comment.
  */
 

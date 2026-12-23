@@ -1,7 +1,7 @@
 import type { SpawnSyncOptions, SpawnSyncReturns } from 'node:child_process';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import YAML from 'yaml';
@@ -9,36 +9,50 @@ import { BoardError } from '../../../core/index.js';
 import { bold, cyan, dim, green, out, yellow } from '../../ui.js';
 import { loadBundles } from '../hcm/bundle.js';
 import { lpmOnPath } from '../mcp/config.js';
-import type { RenderedApmPackage } from './package.js';
+import {
+  adoptServer,
+  bundleTargets,
+  dependencyFiles,
+  hasBundle,
+  removeBundleFiles,
+  removeBundleServer,
+  removeLeftovers,
+  removeLocalState,
+} from './bundle-state.js';
+import type { ApmVariant, RenderedApmPackage } from './package.js';
 import { allVariants, isRenderedPackage, renderApmPackage, renderApmPackages, variantFor } from './package.js';
 
 /**
  * `lpm apm` hands light-plan's agents, skills and MCP server to Microsoft's
  * Agent Package Manager (`apm`), as an alternative to `lpm hcm`.
  *
- * `install` renders an APM package into the project and runs `apm install`
- * on it, so `apm.yml` records a path that every clone of the project can
- * resolve. `build` renders every package into a folder, for publishing in a
- * git repository. apm is only ever run as a command.
+ * `install` renders an APM package into a temporary folder, packs it with
+ * `apm pack`, installs the packed bundle with `apm install`, and deletes the
+ * folder. apm records a bundle in `apm.lock.yaml` and not in `apm.yml`, so no
+ * later apm command looks for the deleted folder. `build` renders every
+ * package into a folder, for publishing in a git repository. apm is only ever
+ * run as a command.
  *
  * @see docs/apm.md
  */
 
-/** The folder of a project that `lpm apm install` renders the packages into. */
-export const PROJECT_PACKAGE_DIR = '.lpm-apm';
+/**
+ * The folder that `lpm apm install` rendered into up to version 0.1.13. An
+ * install or an uninstall removes it.
+ */
+const PROJECT_PACKAGE_DIR = '.lpm-apm';
 
 export const help = `Install the light-plan agents, skills and MCP server with Microsoft's apm.
 
 Usage
-  lpm apm install [--type <role>] [--target <targets>] [--project <path>] [--dir <path>] [--tools]
+  lpm apm install [--type <role>] [--target <targets>] [--project <path>] [--tools]
   lpm apm uninstall [--project <path>]
   lpm apm build --dir <path> [--tools]
 
 Subcommands
-  install    Render the package into the project and run \`apm install\` on it.
-             Run it again after upgrading light-plan.
-  uninstall  Run \`apm uninstall\` for each light-plan package of the project,
-             and delete the rendered package
+  install    Render the package in a temporary folder, install it with apm,
+             and delete the folder. Run it again after upgrading light-plan.
+  uninstall  Remove the files and the MCP server that install added
   build      Render every package into a folder and install nothing. Use it
              to publish the packages in a git repository.
 
@@ -47,23 +61,25 @@ Options
                           Each role is a package of its own: light-plan,
                           light-plan-developer, light-plan-pm. Installing one
                           replaces another that the project holds.
-      --target <targets>  Passed to \`apm install --target\`, for example
-                          claude or claude,copilot. Without it, apm reads the
-                          key targets in apm.yml, then detects the harnesses.
+      --target <targets>  The harnesses, for example claude or claude,copilot.
+                          Without it, lpm uses the targets of the last install,
+                          then the key targets in apm.yml, then the
+                          harnesses that \`apm targets\` detects.
       --project <path>    The project to install into (default: the working
                           directory)
-      --dir <path>        Where the packages are rendered
-                          (install default: <project>/${PROJECT_PACKAGE_DIR})
+      --dir <path>        build only: where the packages are rendered
       --tools             Keep the tools list of each agent. Without it, the
                           list is kept only when every target is claude.
                           apm copies an agent's frontmatter to every harness,
                           and only Claude Code knows the tool names.
 
-apm records the package in apm.yml as a path, for example
-./${PROJECT_PACKAGE_DIR}/light-plan. Commit apm.yml, apm.lock.yaml and ${PROJECT_PACKAGE_DIR}/:
-a teammate then runs \`apm install\` and needs no lpm for the agents and
-skills. The MCP server is still started as \`lpm mcp\`, so agents need lpm on
-their PATH.
+Commit apm.yml, apm.lock.yaml and the installed files, for example .claude/ and
+.mcp.json. A plain \`apm install\` does not create the installed files in another
+clone. The MCP server is started as \`lpm mcp\`, so agents need lpm on their
+PATH.
+
+An install or an uninstall keeps each installed file that you edited, and
+prints its name.
 
 apm writes AGENTS.md and CLAUDE.md only in \`apm compile\`. lpm does not run it.
 
@@ -103,20 +119,7 @@ function inside(parent: string, child: string): string | null {
   return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative : null;
 }
 
-/**
- * The path that apm records for a package. apm keeps the string as given, so
- * a path inside the project is relative and every clone can resolve it. A
- * path under the home folder starts with `~/`. Any other path is absolute.
- */
-export function packageRef(project: string, dir: string, home: string = homedir()): string {
-  const local = inside(project, dir);
-  if (local) return `./${forward(local)}`;
-  const own = inside(home, dir);
-  if (own) return `~/${forward(own)}`;
-  return forward(dir);
-}
-
-/** A light-plan package that the `apm.yml` of a project lists. */
+/** A package that lpm 0.1.13 or earlier rendered and that `apm.yml` lists. */
 export interface InstalledPackage {
   /** The entry as `apm.yml` stores it, which `apm uninstall` accepts. */
   ref: string;
@@ -149,6 +152,12 @@ export function installedPackages(project: string, home: string = homedir()): In
     const ref = localPath(entry);
     if (!ref) continue;
     const dir = ref.startsWith('~/') ? path.join(home, ref.slice(2)) : path.resolve(project, ref);
+    // A folder that someone deleted leaves only its name.
+    const lost = allVariants().find(({ name }) => ref === `./${PROJECT_PACKAGE_DIR}/${name}`);
+    if (lost && !existsSync(dir)) {
+      found.push({ ref, dir, name: lost.name });
+      continue;
+    }
     if (!isRenderedPackage(dir)) continue;
     const own = YAML.parse(readFileSync(path.join(dir, 'apm.yml'), 'utf8')) as { name?: unknown } | null;
     if (typeof own?.name === 'string') found.push({ ref, dir, name: own.name });
@@ -157,10 +166,8 @@ export function installedPackages(project: string, home: string = homedir()): In
 }
 
 /**
- * The targets that apm deploys to when no `--target` is given: the key
- * `targets` in the project's `apm.yml`, or the older key `target`. apm saves
- * the key at the first install with `--target`, so an upgrade without the
- * flag still sees the targets of the first install.
+ * The targets that a project declares: the key `targets` in its `apm.yml`, or
+ * the older key `target`.
  */
 export function projectTargets(project: string): string | undefined {
   const manifest = path.join(project, 'apm.yml');
@@ -190,11 +197,26 @@ function report(rendered: RenderedApmPackage[]): void {
   }
 }
 
+/** Uninstall a package whose folder someone deleted. */
+function uninstallWithoutSource(project: string, pkg: InstalledPackage): number {
+  const files = dependencyFiles(project, pkg.ref);
+  // apm warns about each file that it keeps, and lpm deletes those files next.
+  const result = apm(['uninstall', pkg.ref, '--trust-lockfile'], { cwd: project, stdio: 'pipe' });
+  if (result.error) throw new BoardError('Could not run apm', [result.error.message]);
+  if (result.status !== 0) {
+    process.stderr.write(`${result.stdout}${result.stderr}`);
+    return result.status ?? 1;
+  }
+  reportEdited(removeLeftovers(project, files));
+  return 0;
+}
+
 /**
  * Run `apm uninstall` for one package. Delete the rendered folder only when it
  * is inside the project: a folder elsewhere can serve other projects too.
  */
 function uninstallOne(project: string, pkg: InstalledPackage): number {
+  if (!existsSync(pkg.dir)) return uninstallWithoutSource(project, pkg);
   const result = apm(['uninstall', pkg.ref], { cwd: project });
   if (result.error) throw new BoardError('Could not run apm', [result.error.message]);
   if (result.status !== 0) return result.status ?? 1;
@@ -207,6 +229,64 @@ function uninstallOne(project: string, pkg: InstalledPackage): number {
   return 0;
 }
 
+/** Uninstall each package that lpm 0.1.13 or earlier installed from a path. */
+function uninstallOld(project: string): { count: number; status: number } {
+  const names = new Set(allVariants().map((variant) => variant.name));
+  const packages = installedPackages(project).filter((pkg) => names.has(pkg.name));
+  for (const pkg of packages) {
+    out(`${dim('Uninstalling')} ${pkg.name} ${dim(`(${pkg.ref})`)}`);
+    const status = uninstallOne(project, pkg);
+    if (status !== 0) return { count: packages.length, status };
+  }
+  const modules = path.join(project, 'apm_modules');
+  if (packages.length && existsSync(modules)) {
+    const local = path.join(modules, '_local');
+    for (const dir of [local, modules]) {
+      if (existsSync(dir) && !readdirSync(dir).length) rmdirSync(dir);
+    }
+  }
+  return { count: packages.length, status: 0 };
+}
+
+/**
+ * Write the targets to `apm.yml` when the project declares none. A path
+ * dependency makes apm do this and a bundle does not. Without the key, a plain
+ * `apm install` stops in a project where it detects two harnesses.
+ */
+export function declareTargets(project: string, target: string): void {
+  const manifest = path.join(project, 'apm.yml');
+  if (!existsSync(manifest)) return;
+  const doc = YAML.parseDocument(readFileSync(manifest, 'utf8'));
+  if (doc.errors.length || !YAML.isMap(doc.contents) || doc.has('targets') || doc.has('target')) return;
+  doc.set('targets', target.split(',').map((name) => name.trim()).filter(Boolean));
+  writeFileSync(manifest, doc.toString({ lineWidth: 0 }));
+}
+
+/** The harnesses that `apm targets` detects in a project. */
+function detectedTargets(project: string): string | undefined {
+  const result = apm(['targets', '--json'], { cwd: project, stdio: 'pipe' });
+  if (result.error || result.status !== 0) return undefined;
+  try {
+    const rows = JSON.parse(result.stdout) as { target: string; status: string }[];
+    return rows.filter((row) => row.status === 'active').map((row) => row.target).join(',') || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Render one package in `work` and pack it. Returns the bundle folder. */
+function packBundle(variant: ApmVariant, work: string, tools: boolean): { rendered: RenderedApmPackage; bundle: string } {
+  const rendered = renderApmPackage(variant, path.join(work, variant.name), { tools });
+  const output = path.join(work, 'bundles', variant.name);
+  const packed = apm(['pack', '--output', output], { cwd: rendered.dir, stdio: 'pipe' });
+  const [folder] = existsSync(output) ? readdirSync(output) : [];
+  if (packed.error || packed.status !== 0 || !folder) {
+    const log = `${packed.stdout ?? ''}${packed.stderr ?? ''}`.trim();
+    throw new BoardError('`apm pack` failed', [packed.error?.message ?? log]);
+  }
+  return { rendered, bundle: path.join(output, folder) };
+}
+
 interface InstallValues {
   type?: string;
   target?: string;
@@ -216,50 +296,70 @@ interface InstallValues {
 }
 
 function runInstall(values: InstallValues): number {
+  if (values.dir) {
+    throw new BoardError('`lpm apm install` has no option --dir', [
+      'It renders the package in a temporary folder and deletes that folder.',
+      'To keep a package, run `lpm apm build --dir <path>`, then `apm install <path>/light-plan`.',
+    ]);
+  }
   requireApm();
   const project = path.resolve(values.project ?? process.cwd());
   if (!existsSync(project)) throw new BoardError(`${project} does not exist`);
-  const root = path.resolve(values.dir ?? path.join(project, PROJECT_PACKAGE_DIR));
-  const tools = keepTools(values.target ?? projectTargets(project), values.tools === true);
 
-  for (const bundle of loadBundles()) {
-    const variant = variantFor(bundle, values.type);
-    const siblings = new Set(allVariants().filter((other) => other.bundle.name === bundle.name).map((v) => v.name));
-    const replaced = installedPackages(project).filter(
-      (other) => other.name !== variant.name && siblings.has(other.name),
-    );
+  const target = values.target ?? bundleTargets(project) ?? projectTargets(project) ?? detectedTargets(project);
+  if (!target) {
+    throw new BoardError('No target harness', [
+      'Pass --target, for example `lpm apm install --target claude`.',
+      '`apm targets` lists the harnesses that apm knows.',
+    ]);
+  }
+  const tools = keepTools(target, values.tools === true);
+  const variants = loadBundles().map((bundle) => variantFor(bundle, values.type));
 
-    const rendered = renderApmPackage(variant, path.join(root, variant.name), { tools });
-    out(bold('Rendered'));
-    report([rendered]);
-    out();
-
-    const ref = packageRef(project, rendered.dir);
-    const args = ['install', ref, ...(values.target ? ['--target', values.target] : [])];
-    out(dim(`apm ${args.join(' ')}`));
-    const installed = apm(args, { cwd: project });
-    if (installed.error) throw new BoardError('Could not run apm', [installed.error.message]);
-    if (installed.status !== 0) return installed.status ?? 1;
-
-    // One variant of a bundle at a time: --type switches, it does not add.
-    // The new package is installed first, so a failure leaves the old one.
-    // apm keeps a file that the remaining package also deploys.
-    for (const other of replaced) {
-      out(`${dim('Replacing')} ${other.name} ${dim(`(${other.ref})`)}`);
-      const status = uninstallOne(project, other);
-      if (status !== 0) return status;
+  const work = mkdtempSync(path.join(tmpdir(), 'lpm-apm-'));
+  let edited: string[] = [];
+  try {
+    // Pack and check first: a failure here leaves the project as it was.
+    const bundles = variants.map((variant) => packBundle(variant, work, tools));
+    for (const { bundle } of bundles) {
+      const check = apm(['install', bundle, '--target', target, '--dry-run'], { cwd: project, stdio: 'pipe' });
+      if (check.error) throw new BoardError('Could not run apm', [check.error.message]);
+      if (check.status !== 0) {
+        process.stderr.write(`${check.stdout}${check.stderr}`);
+        return check.status ?? 1;
+      }
     }
+
+    const old = uninstallOld(project);
+    if (old.status !== 0) return old.status;
+
+    const previous = removeBundleFiles(project, { forget: false });
+    edited = previous.edited;
+    let installed = false;
+    try {
+      for (const { rendered, bundle } of bundles) {
+        out(`${bold('Installing')} ${rendered.name} ${dim(`${rendered.version} · ${rendered.files} files · ${target}`)}`);
+        adoptServer(project, rendered.name);
+        // No --force: it overwrites files that lpm did not write.
+        const result = apm(['install', bundle, '--target', target], { cwd: project });
+        if (result.error) throw new BoardError('Could not run apm', [result.error.message]);
+        if (result.status !== 0) return result.status ?? 1;
+      }
+      installed = true;
+    } finally {
+      if (!installed) previous.restore();
+    }
+    declareTargets(project, target);
+    removeLocalState(project);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
 
   out();
-  if (inside(project, root)) {
-    out(bold('Next'));
-    out(`  Commit ${cyan('apm.yml')}, ${cyan('apm.lock.yaml')} and ${cyan(`${forward(path.relative(project, root))}/`)}.`);
-    out(dim('  A teammate runs `apm install`. After upgrading light-plan, run `lpm apm install` again.'));
-  } else {
-    out(`${yellow('warn')} apm.yml records a path outside the project.`);
-    out(dim('  Other clones of the project resolve it only where the same folder exists.'));
-  }
+  reportEdited(edited);
+  out(bold('Next'));
+  out(`  Commit ${cyan('apm.yml')}, ${cyan('apm.lock.yaml')} and the installed files.`);
+  out(dim('  After upgrading light-plan, run `lpm apm install` again.'));
   if (!tools) {
     out(dim('  The agents have no tools list, so each agent gets the default tools of its harness.'));
   }
@@ -271,20 +371,36 @@ function runInstall(values: InstallValues): number {
   return 0;
 }
 
+function reportEdited(files: string[]): void {
+  if (!files.length) return;
+  out(`${yellow('warn')} These files changed after the last install, so lpm kept them:`);
+  for (const file of files) out(`  ${file}`);
+  out(dim('  To get the light-plan version of a file, delete the file and run `lpm apm install`.'));
+  out();
+}
+
 function runUninstall(projectArg: string | undefined): number {
   requireApm();
   const project = path.resolve(projectArg ?? process.cwd());
-  const names = new Set(allVariants().map((variant) => variant.name));
-  const packages = installedPackages(project).filter((pkg) => names.has(pkg.name));
-  if (!packages.length) {
-    out(dim(`No light-plan package is listed in ${path.join(project, 'apm.yml')}.`));
+  const old = uninstallOld(project);
+  if (old.status !== 0) return old.status;
+
+  if (hasBundle(project)) {
+    const { removed, edited } = removeBundleFiles(project, { forget: true });
+    const manual = removeBundleServer(project);
+    out(`${green('Removed')} ${removed.length} light-plan files`);
+    if (edited.length) {
+      out(`${yellow('warn')} These files changed after the install, so lpm kept them:`);
+      for (const file of edited) out(`  ${file}`);
+    }
+    if (manual.length) {
+      out(`${yellow('warn')} Remove the MCP server light-plan from the config of: ${manual.join(', ')}`);
+    }
+  } else if (!old.count) {
+    out(dim(`No light-plan package is installed in ${project}.`));
     return 0;
   }
-  for (const pkg of packages) {
-    out(`${dim('Uninstalling')} ${pkg.name} ${dim(`(${pkg.ref})`)}`);
-    const status = uninstallOne(project, pkg);
-    if (status !== 0) return status;
-  }
+  removeLocalState(project);
   return 0;
 }
 

@@ -1,7 +1,7 @@
 import type { BoardPaths } from '../../core/index.js';
-import { addComment, listComments, removeComment } from '../../core/index.js';
+import { addComment, removeComment } from '../../core/index.js';
 import { pullBeforeWrite } from '../git.js';
-import { readBoard } from '../board-cache.js';
+import { readBoard, readComments } from '../board-cache.js';
 import { HttpError, readJson, sendJson } from '../http/respond.js';
 import type { Router } from '../http/router.js';
 
@@ -16,8 +16,8 @@ import type { Router } from '../http/router.js';
  * server do.
  */
 export function commentRoutes(router: Router, paths: BoardPaths): void {
-  router.get('/api/documents/:id/comments', ({ res, params }) => {
-    sendJson(res, 200, { comments: listComments(readBoard(paths), params.id!) });
+  router.get('/api/documents/:id/comments', async ({ res, params }) => {
+    sendJson(res, 200, { comments: await readComments(paths, params.id!) });
   });
 
   router.post('/api/documents/:id/comments', async ({ req, res, params }) => {

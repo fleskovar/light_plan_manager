@@ -226,7 +226,7 @@ describe('the editor', () => {
       ...config,
       types: { ...config.types, milestone: { ...config.types.epic!, name: 'milestone' } },
     };
-    vi.spyOn(api, 'board').mockResolvedValue(snapshotOf(nodes, renamed));
+    vi.spyOn(api, 'readBoard').mockResolvedValue({ snapshot: snapshotOf(nodes, renamed), etag: null });
   }
 
   it('sends the edits, reads the board again and reports what the server did', async () => {

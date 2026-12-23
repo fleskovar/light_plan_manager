@@ -59,7 +59,7 @@ describe('the planning mode', () => {
   /** The server answers the switch, and the re-read board carries the new mode. */
   function serverSwitchesTo(planning: 'periods' | 'queue') {
     const write = vi.spyOn(api, 'setPlanning').mockResolvedValue({ planning, changed: true });
-    vi.spyOn(api, 'board').mockResolvedValue(snapshotOf({}, { ...config, planning }));
+    vi.spyOn(api, 'readBoard').mockResolvedValue({ snapshot: snapshotOf({}, { ...config, planning }), etag: null });
     vi.spyOn(api, 'saveView').mockImplementation(async (view) => view);
     return write;
   }

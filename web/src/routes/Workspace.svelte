@@ -236,8 +236,12 @@
    * button: re-reading the board's own half is a step with no decision in it.
    * Whatever the tracker last said is blended back in by `loadStatus`, so this
    * can never widen a checked count.
+   *
+   * It also runs after a poll that found no change. A sync from the CLI writes
+   * its records in `.lpm/remotes/`, which the snapshot does not hold.
    */
   $effect(() => {
+    void workspace.reads;
     if (workspace.snapshot === null) return;
     untrack(() => {
       const name = remote.selected;

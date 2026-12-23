@@ -2,9 +2,8 @@ import type { BoardPaths } from '../../core/index.js';
 import { viewExists } from '../../core/index.js';
 import type { ViewDocument } from '../../shared/index.js';
 import { remapChanges } from '../../shared/index.js';
-import { toSnapshot } from '../../sync/dto.js';
 import { pullBeforeWrite } from '../git.js';
-import { documentCache, readBoard } from '../board-cache.js';
+import { documentCache, readBoardShared } from '../board-cache.js';
 import { HttpError, readJson, sendJson } from '../http/respond.js';
 import type { Router } from '../http/router.js';
 import { applyChanges } from '../../sync/apply.js';
@@ -43,9 +42,9 @@ export function viewRoutes(router: Router, paths: BoardPaths): void {
     sendJson(res, 201, createView(paths, body.name, body.mode ?? 'board', body.description ?? ''));
   });
 
-  router.get('/api/views/:id', ({ res, params }) => {
+  router.get('/api/views/:id', async ({ res, params }) => {
     const view = loadView(paths, params.id!);
-    sendJson(res, 200, pruneView(view, toSnapshot(readBoard(paths))));
+    sendJson(res, 200, pruneView(view, await readBoardShared(paths)));
   });
 
   router.put('/api/views/:id', async ({ req, res, params }) => {

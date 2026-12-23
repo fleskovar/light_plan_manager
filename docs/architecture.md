@@ -208,7 +208,7 @@ if a new operation needs to move one, give it a heading and call `setFlag`.
 | `src/shared/` | The contract: DTOs (`model.ts`), the edit protocol (`changes.ts`), the multi-step edits as pure planners (`plans/` — split into `reading.ts`, `breakdown.ts`, `reparent.ts`, `timeline.ts`, `instantiate.ts`, `upstream.ts`), what a registry template asks for (`template-params.ts`), the view file (`view.ts`), the published board file (`static.ts`). **Imports nothing** — it compiles for Node and for the browser, and every front end depends on it. |
 | `src/sync/` | The hinge between the protocol and the engine: `dto.ts` (core model → wire, the only place that knows both), `session.ts` (a board handle that reloads between operations), `patch.ts` (one patch → the core calls it implies), `apply.ts` (a change list → what landed), `static.ts` (a board → the one file `lpm export` publishes). Used by the server, the CLI and the MCP server. |
 | `src/remote/` | The remote-sync layer: mirrors a board onto an external tracker (GitHub, Jira, Linear) and back. `plan.ts` (`planPush`/`planPull`, pure — no I/O), `pull.ts`/`execute.ts` (the appliers), `mapping.ts`/`attributes.ts` (board ↔ remote vocabulary), `links.ts` (the correspondence store), `anchor.ts` (where a remote issue belongs in the local tree — one walk, shared by the pull planner and the drift report), `report.ts` (the drift report, which reads the tracker in one paginated listing) and `coverage.ts` (what the mirror is *missing* around what it holds, which reads nothing upstream at all), `guard.ts` (the write-confirmation gate), `audit.ts` (the sync log), `providers/` (one adapter per platform), `transport/` (the wire-level connector that knows nothing about boards). Sits above the engine beside `src/sync`: it may import `src/core`, `src/shared` and `src/sync`, and nothing in `src/core` may import it — the design record is `docs/remote-sync.md`. |
-| `src/server/` | `http/` (router, respond, static), `views/` (zod schema + store over `storage/views.ts`), `routes/` (one file per resource; `projects.ts` serves the project index on every server, and `POST /api/projects/views` the views of any recorded board for the "All projects" page; `library.ts` serves the board library and its folders (`/api/library`, `/api/library-folders`), and a write there goes to disk at once, as a comment does), `launcher.ts` (one `BoardLauncher` per process starts the board servers that a page opens), `jobs.ts` (one `StoreJobs` list per process runs the moves, backups and restores in the background, and `followMovedBoard` writes the new paths of a moved board into the `BoardPaths` that its board server reads, so a route must read `paths` on each request and never copy a field of it at registration), `hub.ts` (what `lpm ui` serves outside a board), `board-cache.ts` (one `DocumentCache` for the life of the process: every route loads the board with `readBoard`, and a push passes the same cache to `applyChanges`, so a request parses only the files that changed. Do not call `loadBoard` directly in a route. On a board of 600 issues, one load without the cache takes 0.8 s and one with it takes 0.13 s). |
+| `src/server/` | `http/` (router, respond, static), `views/` (zod schema + store over `storage/views.ts`), `routes/` (one file per resource; `projects.ts` serves the project index on every server, and `POST /api/projects/views` the views of any recorded board for the "All projects" page; `library.ts` serves the board library and its folders (`/api/library`, `/api/library-folders`), and a write there goes to disk at once, as a comment does), `launcher.ts` (one `BoardLauncher` per process starts the board servers that a page opens), `jobs.ts` (one `StoreJobs` list per process runs the moves, backups and restores in the background, and `followMovedBoard` writes the new paths of a moved board into the `BoardPaths` that its board server reads, so a route must read `paths` on each request and never copy a field of it at registration), `hub.ts` (what `lpm ui` serves outside a board), `board-cache.ts` (one `DocumentCache` for the life of the process: every route loads the board through it, and a push passes the same cache to `applyChanges`, so a request parses only the files that changed. A route that only reads the board calls `readBoardShared`, which gives one load to all the requests that wait at that moment. A route that writes calls `readBoard`. `readComments` finds the comments of a document without a load while the file of the document is unchanged. Do not call `loadBoard` directly in a route. On a board of 600 issues, one load without the cache takes 0.8 s and one with it takes 0.13 s). |
 | `src/mcp/` | `context.ts` (per-session board handle and identity), `reply.ts`, `tools/{read,plan,templates,work}.ts`. Registered by `lpm mcp`; the SDK is dynamically imported so a missing optional dependency is a message, not a crash. `cli/commands/mcp/` holds the command: `serve.ts`, plus `setup.ts`/`config.ts`, which write a host's JSON config. |
 | `src/runner/` | `lpm queue agent`: the autonomous development loop. `loop.ts` picks the top of `nextTasks`, hands the brief to an injected `PiRunner`, and records the outcome through the engine's own operations (`moveNode`, `flagIssue`, `addComment`); `pi.ts` is the one file that touches the optional pi SDK; `shell.ts` (the non-interactive environment and the guard that keeps a command from waiting for a person), `config.ts` (the `--file` YAML), `git.ts` (project-repo commits), `stats.ts` (the comment + `.lpm/runs/` artifact), `types.ts` (the SDK-free vocabulary, including the `RunEvent` a run reports itself with). |
 | `assets/` + `cli/commands/agent/` | What `lpm agent` installs into someone else's project. `assets/` is a **neutral tree** of any files at all; `assets/harnesses/*.yml` is a list of copy rules saying which of them land where, selected `.gitignore`-style. `assets.ts` walks the tree, `glob.ts` matches patterns, `mapping.ts` validates a mapping and expands its templates, `install.ts` writes without destroying, `prompt.ts` asks the one question. |
@@ -1285,6 +1285,18 @@ Things to keep true here:
   so a `set` that replaced the order would lose the order of the clicks. `set`
   reads the current ids with `untrack`, because an effect that calls `set`
   must not depend on the selection that it writes.
+- **A poll must cost almost nothing, because each open window polls.** Every
+  ticket window has a `Workspace` of its own, and one thread serves all of them.
+  `Workspace.#backgroundPull` runs one poll at a time and sends the `ETag` of its
+  snapshot. `GET /api/board` answers 304 while the board is unchanged, and the
+  workspace then keeps the same `snapshot`, `nodes` and `index` objects. The tag
+  is a hash of the snapshot and of the local date (`snapshotPayload`). So an
+  effect does not run on each poll because it reads a node. A part of the app
+  that must run on each poll reads the counter `Workspace.reads`. `Comments`
+  does, because the snapshot does not hold the comments, and `QueuePanel` does,
+  to repeat a failed request. The remote status in `Workspace.svelte` does, because
+  the snapshot does not hold `.lpm/remotes/`. Code that changes the nodes without a board read
+  must clear the tag, as `setFlag` and `push` do.
 - **A view follows each branch that it shows whole.** A view stores only its
   list of members, and no rule. After each re-read of the board (`pull`, the
   background poll and `push`), `Workspace.#rebuildFollowing` compares the
@@ -1339,9 +1351,12 @@ Things to keep true here:
   `src/cli/commands/apm/package.ts` reads `assets/hcm/<name>.yml` and its shipped
   folder, and writes `apm.yml` and `.apm/` with the places that APM fixes. A
   new asset kind or a new shipped file needs a place there, or the render
-  stops with an error. `lpm apm install` renders into `<project>/.lpm-apm/`,
-  because `apm.yml` records the path and every clone must resolve it. apm is
-  run as a command. See `docs/apm.md`.
+  stops with an error. `lpm apm install` renders into a temporary folder, packs
+  it with `apm pack` and installs the bundle, so no package stays in the
+  project. apm cannot update or uninstall a bundle, so
+  `src/cli/commands/apm/bundle-state.ts` deletes the recorded files and their
+  rows in `apm.lock.yaml`. It keeps each file whose hash changed. apm is run as
+  a command. See `docs/apm.md`.
 - **An install never destroys what was there.** `install.ts` adds to a directory,
   merges a JSON config leaving its other keys alone, and replaces a delimited
   block in place rather than appending a second one. Only a byte-identical file

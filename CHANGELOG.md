@@ -7,6 +7,25 @@ A change marked **Board update** changes a built-in template in `templates/`.
 A board created from an older template gets the change with
 `lpm board update`. See [docs/board-updates.md](docs/board-updates.md).
 
+## 0.1.14
+
+- `lpm apm install` leaves no package in the project. It renders the package in a
+  temporary folder, installs it with apm and deletes the folder. The folders
+  `.lpm-apm/`, `apm_modules/` and `.apm-local/` no longer appear, unless another
+  apm package or a target such as `codex` needs the last two. The next
+  `lpm apm install` removes the `.lpm-apm/` of an earlier version.
+- Commit the installed files, for example `.claude/` and `.mcp.json`. A plain
+  `apm install` no longer creates them in another clone.
+- `lpm apm install` keeps each installed file that you edited, and prints its
+  name. It has no option `--dir` any more. `lpm apm build --dir` still renders
+  the packages. See [docs/apm.md](docs/apm.md).
+- Ticket windows of the web app no longer hang or load in part when many windows
+  are open. Requests that wait at the same time share one load of the board. A
+  window sends one poll at a time, and the server answers it without the board
+  while nothing changed.
+- The comment list shows when it is loading. When the comments cannot be loaded,
+  it shows an error and the button **Try again**, not "No comments yet."
+
 ## 0.1.13
 
 - The web app has a command bar. Press <kbd>Space</kbd> and type the name of a
