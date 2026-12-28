@@ -14,7 +14,7 @@ command:
 | Part | Where it is | Update command |
 | --- | --- | --- |
 | The lpm package | the npm install of `light-plan` | `lpm upgrade` |
-| The agent files | `.claude/`, `.github/`, `.agents/` and `.mcp.json` of the project | `lpm agent`, `hcm update light-plan` or `lpm apm install` |
+| The agent files | `.claude/`, `.github/`, `.agents/` and `.mcp.json` of the project | `lpm agent` or `lpm apm install` |
 | The board | `.lpm/config.yml` and `.lpm/templates/` | `lpm board update` |
 
 Update them in this order. A newer package brings the newer templates, agent
@@ -30,7 +30,7 @@ owns the project, and write only after the person agrees.
 | Which lpm runs here? | `lpm --version` | The installed version, for example `0.1.12`. |
 | Is a newer lpm published? | `lpm upgrade --check` | The installed version, the latest version and the npm command. |
 | Which version wrote the board? | `lpm board update --check` | The key `board_template` in `.lpm/config.yml`, and the changes that the board does not have. |
-| How were the agent files installed? | see the table in step 3 | hcm, apm or `lpm agent`. |
+| How were the agent files installed? | see the table in step 3 | apm or `lpm agent`. |
 | Is the board valid? | `lpm check` | Errors and warnings. |
 
 `lpm board update --check` prints a link to the release notes,
@@ -57,13 +57,15 @@ agent host reads. Refresh them with the route that installed them:
 
 | The project has | Route | Refresh command |
 | --- | --- | --- |
-| A folder `.hcm/` | hcm | `lpm hcm init`, then `hcm update light-plan` |
 | An `apm.lock.yaml` that names `light-plan` | apm | `lpm apm install` |
-| Neither | `lpm agent` | `lpm agent --target <harness> --project --force` |
+| No such entry | `lpm agent` | `lpm agent --target <harness> --project --force` |
 
-Do not edit an installed file. An edited file stops `hcm update` for its
-bundle, and `lpm agent --force` overwrites the edit. Change the behavior with
-a skill of the project's own instead.
+light-plan no longer supports hcm. When the project has a folder `.hcm/` that names
+`light-plan`, run `hcm uninstall light-plan` first. Then install the files with
+`lpm apm install` or `lpm agent`.
+
+Do not edit an installed file. `lpm agent --force` overwrites the edit. Change
+the behavior with a skill of the project's own instead.
 
 The refreshed files can add agents and skills. For example, 0.1.12 adds the
 agents `lpm-reviewer` and `lpm-review-evidence` and the skills

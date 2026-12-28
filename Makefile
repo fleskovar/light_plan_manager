@@ -171,7 +171,7 @@ typecheck: $(ROOT_MODULES) $(WEB_MODULES) ## Typecheck both packages
 	@npm run typecheck
 	@cd web && npm run typecheck
 
-assets: $(CLI_ENTRY) ## Validate the shipped assets, the harness mappings and the hcm bundles
+assets: $(CLI_ENTRY) ## Validate the shipped assets, the harness mappings and the APM packages
 	@node scripts/check-assets.mjs
 
 # Build before testing: test/export.test.ts skips its --site cases unless

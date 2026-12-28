@@ -1,0 +1,28 @@
+# The light-plan APM package: which assets it carries.
+#
+# `npm run build` and `lpm apm build` render each file in this folder into one
+# package with every role, and one package for each role. The packages come from
+# `assets/` each time, so edit the asset and render again. See docs/apm.md.
+#
+# The code writes these parts, because they are not choices:
+#   version, author, license   from package.json
+#   the place of each asset    APM fixes it
+#   <context>.instructions.md  the list of the agents and skills of the package
+#
+# The folder of the same name, light-plan/, holds what only this package has:
+#   context/*.md   instructions that the agent host always loads
+#   mcp/*.json     the light-plan MCP server, started as `lpm mcp`
+
+name: light-plan
+description: >-
+  Plan and work a light-plan board (.lpm): the lpm skills, the planner,
+  developer and reviewer agents, and the light-plan MCP server. Needs the lpm
+  CLI.
+
+context: 10-light-plan
+
+# Patterns as in a .gitignore, relative to assets/. The roles in the frontmatter
+# of an asset decide which of the packages carry it.
+files:
+  - agents/*.md
+  - skills/*.md

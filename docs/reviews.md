@@ -276,8 +276,8 @@ estimates its stories.
 
 ## Agents and skills
 
-The agent assets in `assets/` teach the gate to agents. `lpm agent` and the hcm
-bundle install them.
+The agent assets in `assets/` teach the gate to agents. `lpm agent` and
+`lpm apm install` install them.
 
 | Asset | Role | Contents |
 | --- | --- | --- |

@@ -22,8 +22,11 @@ A board created from an older template gets the change with
   `rollup: review`.
 - The optional key `conditions` of `.lpm/config.yml` holds conditions that many
   issues can use.
-- The new skill `lpm-conditions` ships in `lpm agent`, the hcm bundle and the APM
-  package. It says when to use a condition, and has examples for each type of
+- **Removed:** `lpm hcm` and the hcm bundle. Use `lpm apm install` or `lpm agent`.
+  In each project that has the hcm bundle, run `hcm uninstall light-plan` before
+  you install the files the new way. Run `hcm registry remove light-plan` one time
+  on each computer. See [docs/apm.md](docs/apm.md).
+- The new skill `lpm-conditions` ships in `lpm agent` and the APM package. It says when to use a condition, and has examples for each type of
   work. The skill `lpm-actions` now says when to use an action, and has more
   examples. Run `lpm apm install` or `lpm agent` again to get
   them.

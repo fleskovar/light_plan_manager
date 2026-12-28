@@ -7,7 +7,6 @@ import { parseArgs } from 'node:util';
 import YAML from 'yaml';
 import { BoardError } from '../../../core/index.js';
 import { bold, cyan, dim, green, out, yellow } from '../../ui.js';
-import { loadBundles } from '../hcm/bundle.js';
 import { isNpxCache, lpmOnPath } from '../mcp/config.js';
 import type { Saved } from './bundle-state.js';
 import {
@@ -17,12 +16,13 @@ import {
   removeBundle,
   takeFiles,
 } from './bundle-state.js';
+import { loadDefinitions } from './definition.js';
 import type { RenderedApmPackage } from './package.js';
 import { allVariants, isRenderedPackage, renderApmPackages, shippedPackagesDir, variantFor } from './package.js';
 
 /**
  * `lpm apm` hands light-plan's agents, skills and MCP server to Microsoft's
- * Agent Package Manager (`apm`), as an alternative to `lpm hcm`.
+ * Agent Package Manager (`apm`), as an alternative to `lpm agent`.
  *
  * The npm package ships the rendered APM packages in `dist/apm/`. `install`
  * runs `apm install` on one of them, where lpm is installed, and copies
@@ -344,11 +344,11 @@ function runInstall(values: InstallValues): number {
   const edited: Saved = new Map();
   let shared = true;
   try {
-    for (const bundle of loadBundles()) {
-      const { name } = variantFor(bundle, values.type);
+    for (const definition of loadDefinitions()) {
+      const { name } = variantFor(definition, values.type);
       const dir = packageDir(project, name, tools);
       shared &&= inside(project, dir) !== null;
-      const siblings = new Set(allVariants().filter((other) => other.bundle.name === bundle.name).map((v) => v.name));
+      const siblings = new Set(allVariants().filter((other) => other.definition.name === definition.name).map((v) => v.name));
       const status = installPackage(project, dir, target, siblings, edited);
       if (status !== 0) return status;
     }

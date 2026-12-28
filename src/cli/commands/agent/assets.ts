@@ -27,11 +27,11 @@ export type Role = 'developer' | 'pm';
 export const ROLES: Role[] = ['developer', 'pm'];
 
 /**
- * Reserved names under `assets/`: the mappings themselves (per harness, and
- * per hcm bundle) and the note explaining the tree. Everything else is payload, so `from: "**"` copies what
- * a person means by it.
+ * Reserved names under `assets/`: the harness mappings, the definitions of the
+ * APM packages, and the note explaining the tree. Everything else is payload, so
+ * `from: "**"` copies what a person means by it.
  */
-export const RESERVED = ['harnesses', 'hcm', 'README.md'];
+export const RESERVED = ['harnesses', 'apm', 'README.md'];
 
 export interface AssetFile {
   /** Path relative to `assets/`, forward slashes: `agents/lpm-developer.md`. */

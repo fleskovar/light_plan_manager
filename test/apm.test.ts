@@ -24,11 +24,11 @@ import {
   renderApmPackages,
   variantFor,
 } from '../src/cli/commands/apm/package.js';
-import { loadBundles } from '../src/cli/commands/hcm/bundle.js';
+import { loadDefinitions } from '../src/cli/commands/apm/definition.js';
+import { DEFAULT_SERVER_NAME } from '../src/cli/commands/mcp/config.js';
 
 /**
- * `lpm apm`: the APM packages are rendered from `assets/`, like the hcm
- * bundles. The tests check that the rendering is faithful (every asset of a
+ * `lpm apm`: the APM packages are rendered from `assets/`. The tests check that the rendering is faithful (every asset of a
  * variant, at the package version, in the place APM reads), that the MCP
  * server is a self-defined stdio dependency, and that apm itself installs and
  * uninstalls the result. See docs/apm.md.
@@ -57,7 +57,7 @@ const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
   version: string;
 };
 
-const bundle = loadBundles().find((entry) => entry.name === 'light-plan')!;
+const definition = loadDefinitions().find((entry) => entry.name === 'light-plan')!;
 
 /** apm is optional on a contributor's machine. A machine with apm runs these. */
 const hasApm = spawnSync('apm', ['--version'], { encoding: 'utf8' }).status === 0;
@@ -114,7 +114,7 @@ describe('lpm apm', () => {
 
   it('keeps the tools of the agents only when asked', () => {
     const dir = tmp();
-    renderApmPackage(variantFor(bundle, 'all'), dir, { tools: true });
+    renderApmPackage(variantFor(definition, 'all'), dir, { tools: true });
     const front = frontmatter(path.join(dir, '.apm', 'agents', 'lpm-reviewer.agent.md'));
     expect(front.tools).toContain('mcp__light-plan__finish_task');
     expect(front.tools).not.toContain('Edit');
@@ -166,15 +166,24 @@ describe('lpm apm', () => {
 
   it('declares the MCP server as a self-defined stdio dependency', () => {
     const dir = tmp();
-    renderApmPackage(variantFor(bundle, 'developer'), dir, { tools: false });
+    renderApmPackage(variantFor(definition, 'developer'), dir, { tools: false });
     expect(manifest(dir).dependencies.mcp).toEqual([
       { name: 'light-plan', registry: false, transport: 'stdio', command: 'lpm', args: ['mcp'] },
     ]);
   });
 
-  it('turns the context of the bundle into instructions for every file', () => {
+  it('names the MCP server the way the agents name its tools', () => {
+    const agents = loadAssetFiles().filter((asset) => asset.kind === 'agents');
+    const prefixes = new Set(
+      agents.flatMap((agent) => agent.front?.tools ?? []).flatMap((tool) => /^mcp__(.+?)__/.exec(tool)?.[1] ?? []),
+    );
+    expect([...prefixes]).toEqual([DEFAULT_SERVER_NAME]);
+    expect(existsSync(new URL(`../assets/apm/light-plan/mcp/${DEFAULT_SERVER_NAME}.json`, import.meta.url))).toBe(true);
+  });
+
+  it('turns the context of the definition into instructions for every file', () => {
     const dir = tmp();
-    renderApmPackage(variantFor(bundle, 'all'), dir, { tools: false });
+    renderApmPackage(variantFor(definition, 'all'), dir, { tools: false });
     const instructions = path.join(dir, '.apm', 'instructions');
     expect(readdirSync(instructions).sort()).toEqual([
       '10-light-plan.instructions.md',
@@ -184,7 +193,7 @@ describe('lpm apm', () => {
 
     const log = path.join(instructions, '20-log-work.instructions.md');
     expect(frontmatter(log)).toEqual({ description: 'Log development work on the light-plan board', applyTo: '**' });
-    const shipped = readFileSync(new URL('../assets/hcm/light-plan/context/20-log-work.md', import.meta.url), 'utf8');
+    const shipped = readFileSync(new URL('../assets/apm/light-plan/context/20-log-work.md', import.meta.url), 'utf8');
     expect(readFileSync(log, 'utf8').endsWith(shipped)).toBe(true);
 
     const pointer = readFileSync(path.join(instructions, '10-light-plan.instructions.md'), 'utf8');
@@ -193,12 +202,12 @@ describe('lpm apm', () => {
 
   it('replaces an earlier render, so a deleted asset leaves the package', () => {
     const dir = tmp();
-    renderApmPackage(variantFor(bundle, 'all'), dir, { tools: false });
+    renderApmPackage(variantFor(definition, 'all'), dir, { tools: false });
     const stale = path.join(dir, '.apm', 'skills', 'gone', 'SKILL.md');
     mkdirSync(path.dirname(stale), { recursive: true });
     writeFileSync(stale, 'old');
 
-    renderApmPackage(variantFor(bundle, 'all'), dir, { tools: false });
+    renderApmPackage(variantFor(definition, 'all'), dir, { tools: false });
     expect(existsSync(stale)).toBe(false);
     expect(readFileSync(path.join(dir, 'apm.yml'), 'utf8').startsWith(APM_HEADER)).toBe(true);
   });
@@ -207,17 +216,17 @@ describe('lpm apm', () => {
     const dir = tmp();
     writeFileSync(path.join(dir, 'notes.txt'), 'mine');
 
-    expect(() => renderApmPackage(variantFor(bundle, 'all'), dir, { tools: false })).toThrow(/holds no package/);
+    expect(() => renderApmPackage(variantFor(definition, 'all'), dir, { tools: false })).toThrow(/holds no package/);
     expect(readFileSync(path.join(dir, 'notes.txt'), 'utf8')).toBe('mine');
   });
 
   it('refuses an unknown --type', () => {
-    expect(() => variantFor(bundle, 'qa')).toThrow(/Unknown --type "qa"/);
+    expect(() => variantFor(definition, 'qa')).toThrow(/Unknown --type "qa"/);
   });
 
   it('finds the rendered packages that the apm.yml of a project lists', () => {
     const project = tmp();
-    renderApmPackage(variantFor(bundle, 'pm'), path.join(project, '.lpm-apm', 'light-plan-pm'), { tools: false });
+    renderApmPackage(variantFor(definition, 'pm'), path.join(project, '.lpm-apm', 'light-plan-pm'), { tools: false });
     mkdirSync(path.join(project, 'other'));
     writeFileSync(
       path.join(project, 'apm.yml'),
@@ -473,7 +482,7 @@ describe.skipIf(!hasApm)('lpm apm with apm', () => {
     git(project, 'init', '-q');
     const local = (root: string, name: string) => at(root, 'node_modules/light-plan/dist/apm/claude', name);
     for (const type of ['all', 'pm']) {
-      const variant = variantFor(bundle, type);
+      const variant = variantFor(definition, type);
       renderApmPackage(variant, local(project, variant.name), { tools: true });
     }
     expect(packageDir(project, 'light-plan', true)).toBe(local(project, 'light-plan'));
@@ -514,7 +523,7 @@ describe.skipIf(!hasApm)('lpm apm with apm', () => {
     writeFileSync(at(other, '.apm/skills/bar/SKILL.md'), '---\nname: bar\ndescription: bar\n---\nbar\n');
     ok(apm(project, 'install', other, '--target', 'claude'));
     const source = at(tmp(), 'light-plan');
-    renderApmPackage(variantFor(bundle, 'all'), source, { tools: true });
+    renderApmPackage(variantFor(definition, 'all'), source, { tools: true });
     ok(apm(source, 'pack', '--output', at(source, 'out')));
     ok(apm(project, 'install', at(source, 'out', readdirSync(at(source, 'out'))[0]!), '--target', 'claude'));
     expect(hasBundle(project)).toBe(true);
@@ -532,7 +541,7 @@ describe.skipIf(!hasApm)('lpm apm with apm', () => {
   it('replaces the package of lpm 0.1.13, also after someone deleted .lpm-apm', () => {
     for (const lost of [false, true]) {
       const project = start();
-      renderApmPackage(variantFor(bundle, 'all'), at(project, '.lpm-apm', 'light-plan'), { tools: true });
+      renderApmPackage(variantFor(definition, 'all'), at(project, '.lpm-apm', 'light-plan'), { tools: true });
       ok(apm(project, 'install', './.lpm-apm/light-plan', '--target', 'claude'));
       if (lost) {
         for (const name of ['.lpm-apm', 'apm_modules', '.apm-local']) rmSync(at(project, name), { recursive: true });

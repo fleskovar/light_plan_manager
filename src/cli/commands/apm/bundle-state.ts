@@ -4,8 +4,8 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { BoardError } from '../../../core/index.js';
 import { loadAssetFiles } from '../agent/assets.js';
-import { bundlesDir, filesUnder } from '../hcm/bundle.js';
 import { DEFAULT_SERVER_NAME, readConfig, serialize } from '../mcp/config.js';
+import { definitionsDir, filesUnder } from './definition.js';
 import { allVariants } from './package.js';
 
 /**
@@ -69,9 +69,9 @@ const stem = (name: string): string => name.split('.')[0] ?? name;
 /** The names of the agents, skills and instructions that light-plan ships. */
 export function shippedNames(): Set<string> {
   const names = new Set(loadAssetFiles().map((asset) => asset.name));
-  for (const { bundle } of allVariants()) {
-    if (bundle.context) names.add(bundle.context);
-    for (const file of filesUnder(path.join(bundlesDir(), bundle.name))) {
+  for (const { definition } of allVariants()) {
+    if (definition.context) names.add(definition.context);
+    for (const file of filesUnder(path.join(definitionsDir(), definition.name))) {
       if (file.startsWith('context/')) names.add(path.posix.basename(file, '.md'));
     }
   }

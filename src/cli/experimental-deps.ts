@@ -133,7 +133,7 @@ export type NpmRunner = (args: string[], cwd: string, capture: boolean) => { sta
 /**
  * Run npm. On Windows npm is `npm.cmd`, which Node starts only through a
  * shell, and a shell splits at spaces and reads `^` as an escape. So each
- * argument is quoted and the line is handed over whole, as `lpm hcm` does.
+ * argument is quoted and the line is handed over whole.
  */
 export const runNpm: NpmRunner = (args, cwd, capture) => {
   const settings = { cwd, encoding: 'utf8', stdio: capture ? 'pipe' : 'inherit' } as const;

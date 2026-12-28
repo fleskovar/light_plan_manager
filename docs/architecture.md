@@ -1336,26 +1336,18 @@ Things to keep true here:
   `.claude/agents` and `.claude/skills` are *generated* — `lpm agent --target
   claude --project --force` reproduces them. Edit the asset, then regenerate;
   editing `.claude/` directly means the next install ships the old text.
-- **An hcm bundle is rendered, never kept.** `assets/hcm/<name>.yml` is a list
-  of the same copy rules a harness mapping holds (`ruleSchema`, placed by
-  `placementsFor`) plus the manifest fields a person chooses; a file that
-  belongs to the bundle and to no harness (its MCP server file) ships in
-  `assets/hcm/<name>/` and is copied byte for byte; `lpm hcm init`
-  renders it into a per-user data folder and runs `hcm registry add`. Do not
-  commit an `hcm-bundle/` folder — it would be the second copy of `assets/` the
-  rule above forbids — and do not register the package folder, which under npx
-  is a cache npm clears. The version comes from `package.json`, so the bundle
-  cannot drift from the release. hcm is run as a command, never imported, and
-  never from an install hook.
-- **An APM package is rendered from the same bundle definitions.**
-  `src/cli/commands/apm/package.ts` reads `assets/hcm/<name>.yml` and its shipped
-  folder, and writes `apm.yml` and `.apm/` with the places that APM fixes. A
-  new asset kind or a new shipped file needs a place there, or the render
-  stops with an error. `npm run build` renders the packages into
-  `dist/apm/`, and `lpm apm install` runs `apm install` on that folder. The
-  project holds only the path, so apm updates and uninstalls the package
-  itself. `src/cli/commands/apm/bundle-state.ts` removes the bundle that lpm
-  0.1.14 installed. apm is run as a command. See `docs/apm.md`.
+- **An APM package is rendered, never kept.** `assets/apm/<name>.yml` selects the
+  assets of a package, and the folder `assets/apm/<name>/` holds what only that
+  package has (instructions and its MCP server file).
+  `src/cli/commands/apm/package.ts` reads both, and writes `apm.yml` and `.apm/`
+  with the places that APM fixes. A new asset kind or a new shipped file needs a
+  place there, or the render stops with an error. The version comes from
+  `package.json`, so a package cannot drift from the release. `npm run build`
+  renders the packages into `dist/apm/`, and `lpm apm install` runs `apm install`
+  on that folder. The project holds only the path, so apm updates and uninstalls
+  the package itself. `src/cli/commands/apm/bundle-state.ts` removes the bundle
+  that lpm 0.1.14 installed. apm is run as a command, never imported, and never
+  from an install hook. See `docs/apm.md`.
 - **An install never destroys what was there.** `install.ts` adds to a directory,
   merges a JSON config leaving its other keys alone, and replaces a delimited
   block in place rather than appending a second one. Only a byte-identical file
@@ -2269,8 +2261,8 @@ the parent's `help` string rather than adding an unreachable one.
   those directories is enough. Then regenerate this repo's `.claude/`.
 - **New non-markdown asset** (a script, a JSON template): put it under `assets/`
   and add a rule with **no** `frontmatter:`, which copies it byte for byte.
-  `{path}` in `to:` mirrors a whole subtree. When a rule in
-  `assets/hcm/<name>.yml` selects the asset, `lpm apm` stops with an error
+  `{path}` in `to:` mirrors a whole subtree. When a pattern in
+  `assets/apm/<name>.yml` selects the asset, `lpm apm` stops with an error
   until `apmPlace` in `src/cli/commands/apm/package.ts` gives the kind a
   place in the APM package (see `docs/apm.md`).
 - **New `lpm agent --target`**: one file, `assets/harnesses/<name>.yml`. No

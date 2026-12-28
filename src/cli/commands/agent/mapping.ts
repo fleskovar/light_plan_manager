@@ -52,7 +52,7 @@ const patternsSchema = z
   .union([z.string(), z.array(z.string()).min(1)])
   .transform((value) => (typeof value === 'string' ? [value] : value));
 
-export const ruleSchema = z
+const ruleSchema = z
   .object({
     from: patternsSchema,
     to: z.string().min(1),
@@ -245,15 +245,6 @@ export function resolve(harness: Harness, scope: Scope, project: string): Resolv
   return { harness, scope, root, vars: { ...base, root } };
 }
 
-/**
- * What placing files needs from a mapping: its rules and where they resolve.
- * Narrower than `Resolved`, so an hcm bundle (`../hcm/bundle.ts`) — a list of
- * copy rules with no roots and no MCP — can be placed by the same code.
- */
-export type Placing = Pick<Resolved, 'scope' | 'vars'> & {
-  harness: Pick<Harness, 'name' | 'files'>;
-};
-
 /** One source file, and where this harness wants it. */
 export interface Placement {
   asset: AssetFile;
@@ -262,7 +253,7 @@ export interface Placement {
   frontmatter: Record<string, unknown> | null;
 }
 
-function varsFor(resolved: Placing, asset: AssetFile): Vars {
+function varsFor(resolved: Resolved, asset: AssetFile): Vars {
   const dir = path.posix.dirname(asset.relativePath);
   return {
     ...resolved.vars,
@@ -286,7 +277,7 @@ function varsFor(resolved: Placing, asset: AssetFile): Vars {
  * typo rather than an intention.
  */
 export function placementsFor(
-  resolved: Placing,
+  resolved: Resolved,
   assets: AssetFile[],
   roles: Role[],
 ): { placements: Placement[]; empty: CopyRule[] } {

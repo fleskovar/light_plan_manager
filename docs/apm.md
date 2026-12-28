@@ -6,7 +6,7 @@ Package Manager of Microsoft. The npm package `light-plan` ships the rendered
 APM packages. `lpm apm install` runs `apm install` on the package in the folder
 where `lpm` is installed, and copies no package into the project itself.
 `lpm apm` is an
-alternative to [`lpm hcm`](hcm.md) and to [`lpm agent`](../README.md#working-with-agents).
+alternative to [`lpm agent`](../README.md#working-with-agents).
 
 This page is the user guide (sections 1 to 6) and the design record
 (sections 7 and 8). The code is in `src/cli/commands/apm/`.
@@ -61,9 +61,9 @@ harness, remove it from the key and run `lpm apm install`.
 
 ## 3. What a package holds
 
-`lpm apm` renders one package for each bundle in `assets/hcm/`. Today that is
-the bundle `light-plan`. `npm run build` renders each package two times, with
-`scripts/apm-packages.mjs`: into `dist/apm/any/` without the tools of the agents,
+`lpm apm` reads the package definitions in `assets/apm/`. Today that is
+`light-plan`, and section 4 describes its three packages. `npm run build` renders
+each package two times, with `scripts/apm-packages.mjs`: into `dist/apm/any/` without the tools of the agents,
 and into `dist/apm/claude/` with them. Section 5 describes the difference. A
 package folder holds these files:
 
@@ -73,15 +73,15 @@ package folder holds these files:
 | `.apm/agents/<name>.agent.md` | `assets/agents/<name>.md` | `.claude/agents/<name>.md` | `.github/agents/<name>.agent.md` |
 | `.apm/skills/<name>/SKILL.md` | `assets/skills/<name>.md` | `.claude/skills/<name>/SKILL.md` | `.agents/skills/<name>/SKILL.md` |
 | `.apm/instructions/10-light-plan.instructions.md` | generated: the list of the installed agents and skills | `.claude/rules/10-light-plan.md` | `.github/instructions/10-light-plan.instructions.md` |
-| `.apm/instructions/20-log-work.instructions.md` | `assets/hcm/light-plan/context/20-log-work.md` | `.claude/rules/20-log-work.md` | `.github/instructions/20-log-work.instructions.md` |
-| `.apm/instructions/30-keep-current.instructions.md` | `assets/hcm/light-plan/context/30-keep-current.md` | `.claude/rules/30-keep-current.md` | `.github/instructions/30-keep-current.instructions.md` |
+| `.apm/instructions/20-log-work.instructions.md` | `assets/apm/light-plan/context/20-log-work.md` | `.claude/rules/20-log-work.md` | `.github/instructions/20-log-work.instructions.md` |
+| `.apm/instructions/30-keep-current.instructions.md` | `assets/apm/light-plan/context/30-keep-current.md` | `.claude/rules/30-keep-current.md` | `.github/instructions/30-keep-current.instructions.md` |
 
 The deployed paths are the ones that apm 0.39.1 wrote in a test project. The
 other targets of apm have their own paths. `apm targets` and the targets matrix
 of the apm documentation list them.
 
 The `apm.yml` of the package declares the MCP server as a self-defined stdio
-server. `lpm apm` reads it from `assets/hcm/light-plan/mcp/light-plan.json`:
+server. `lpm apm` reads it from `assets/apm/light-plan/mcp/light-plan.json`:
 
 ```yaml
 dependencies:
@@ -103,8 +103,8 @@ project. Claude Code receives it as a rule in `.claude/rules/`. apm writes
 
 ## 4. The roles
 
-hcm installs one bundle with a flavor. apm has no flavors. `lpm apm` therefore
-renders three packages from the bundle `light-plan`:
+apm installs a package whole, and cannot select a role. `lpm apm` therefore
+renders three packages from the definition `light-plan`:
 
 | Package | Roles | Agents |
 | --- | --- | --- |
@@ -207,9 +207,9 @@ the packages.
 ## 7. Design decisions
 
 - **The package is rendered from `assets/`.** `assets/` stays the only copy of
-  the agents and skills, as for the hcm bundle. `lpm apm` reads the bundle
-  definitions in `assets/hcm/<name>.yml`: the name, the description, the
-  context name and the `files` rules that select the assets. The place of each
+  the agents and skills. `lpm apm` reads the definitions in
+  `assets/apm/<name>.yml`: the name, the description, the context name and the
+  `files` patterns that select the assets. The place of each
   asset in the package is fixed by APM, so `src/cli/commands/apm/package.ts`
   sets it by the kind of the asset. A kind or a shipped file without an APM
   place stops the render with an error.

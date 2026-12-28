@@ -1,6 +1,6 @@
-// `make assets`: every shipped asset, harness mapping, hcm bundle and APM package loads.
+// `make assets`: every shipped asset, harness mapping and APM package loads.
 //
-// The hcm bundles are rendered into a temporary folder that is removed again
+// The APM packages are rendered into a temporary folder that is removed again
 // whatever happens, which a POSIX `trap` used to arrange.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -13,16 +13,15 @@ function lpm(...args) {
   if (result.status !== 0) throw new Error(`lpm ${args.join(' ')}\n${result.stdout}${result.stderr}`);
 }
 
-const bundles = mkdtempSync(path.join(tmpdir(), 'lpm-bundles-'));
+const packages = mkdtempSync(path.join(tmpdir(), 'lpm-packages-'));
 try {
   lpm('agent', '--list');
-  lpm('hcm', 'build', '--dir', bundles);
-  lpm('apm', 'build', '--dir', path.join(bundles, 'apm'));
+  lpm('apm', 'build', '--dir', packages);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
 } finally {
-  rmSync(bundles, { recursive: true, force: true });
+  rmSync(packages, { recursive: true, force: true });
 }
 if (process.exitCode) process.exit();
-console.log('Assets, harness mappings, hcm bundles and APM packages are valid.');
+console.log('Assets, harness mappings and APM packages are valid.');

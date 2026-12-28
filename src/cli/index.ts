@@ -18,7 +18,6 @@ import * as experimental from './commands/experimental.js';
 import * as exportBoard from './commands/export.js';
 import * as flag from './commands/flag.js';
 import * as git from './commands/git.js';
-import * as hcm from './commands/hcm/index.js';
 import * as insert from './commands/insert.js';
 import * as init from './commands/init.js';
 import * as instructions from './commands/instructions.js';
@@ -92,7 +91,6 @@ const commands: Record<string, Command> = {
   export: exportBoard,
   mcp,
   agent,
-  hcm,
   apm,
   upgrade,
   board,
@@ -172,7 +170,6 @@ const summaries: Record<string, string> = {
   export: 'Publish the board as a static site anyone can open',
   mcp: 'Serve the board to AI agents over MCP',
   agent: 'Install the light-plan agents and skills into a project',
-  hcm: 'Register the agents and skills as hcm bundles, for every project',
   apm: "Install the agents, skills and MCP server with Microsoft's apm",
   upgrade: 'Upgrade light-plan to the latest version on the npm registry',
   board: 'Bring the board up to the built-in template of the installed light-plan',

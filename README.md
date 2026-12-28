@@ -75,32 +75,26 @@ The experimental features — [`lpm queue agent`](#draining-the-queue-with-an-ag
 `lpm experimental on` installs them. See
 [Experimental features](#experimental-features-lpm-experimental).
 
-### Agent configuration with hcm
+### Agent configuration with apm
 
-light-plan ships agents (a developer and a planner), skills and an MCP server
-for AI coding hosts. If you manage agent configuration with
-[hcm](https://github.com/fleskovar/harness_config_manager)
-(harness-config-manager), register the light-plan bundle once, then install it
-into any project:
+light-plan ships agents (developer, planner and reviewer), skills and an MCP
+server for AI coding hosts. Install them into a project with Microsoft's
+[apm](https://github.com/microsoft/apm) (Agent Package Manager):
 
 ```bash
-npm install -g harness-config-manager      # hcm itself, once per machine
-lpm hcm init                               # register the bundle; again after each light-plan upgrade
+npm install -g light-plan                        # once per machine
 
 # then, in each project
-hcm install light-plan -t claude-code                  # developer and planner
-hcm install light-plan -t copilot --flavor developer   # the developer agent only
-hcm update light-plan                                  # after re-running lpm hcm init
+lpm apm install --target claude                  # every role
+lpm apm install --target copilot --type developer   # the developer role only
 ```
 
-`-t` names the harness (`hcm targets` lists them) and `--flavor` picks a role
-(`developer` or `pm`). The MCP server starts as `lpm mcp`, so agents need `lpm`
-on their PATH: install light-plan globally, not only through npx. Without hcm,
-[`lpm agent`](#working-with-agents) installs the same files straight into a
-project, and `lpm apm install` installs them with Microsoft's
-[apm](https://github.com/microsoft/apm) ([`docs/apm.md`](docs/apm.md)). The details are in
-[The same assets as an hcm bundle](#the-same-assets-as-an-hcm-bundle) and
-[docs/hcm.md](docs/hcm.md).
+Run `lpm apm install` again after each light-plan upgrade. The MCP server starts as
+`lpm mcp`, so agents need `lpm` on their PATH: install light-plan globally, not
+only through npx. Without apm, [`lpm agent`](#working-with-agents) installs the
+same agents and skills straight into a project. The details are in
+[The same assets as an APM package](#the-same-assets-as-an-apm-package) and
+[docs/apm.md](docs/apm.md).
 
 ### From a checkout
 
@@ -2082,8 +2076,8 @@ The update never moves an issue. When it gates a parent whose children are
 finished, the plan lists the parent, and `lpm check --fix` moves it to review.
 
 The update keeps the `body` template of each existing issue type. The skill
-`lpm-upgrade`, which `lpm agent`, the hcm bundle and the APM package install,
-tells an agent how to compare the board with a new board of the current
+`lpm-upgrade`, which `lpm agent` and the APM package install, tells an agent
+how to compare the board with a new board of the current
 template and copy the parts that the team wants. The skill also covers
 `lpm upgrade`, the refresh of the agent files and a checklist of the features
 that a project can turn on.
@@ -3002,7 +2996,7 @@ assets/
   agents/<name>.md        the canonical assets — any files at all
   skills/<name>.md
   harnesses/<name>.yml    a list of copy rules, for one harness
-  hcm/<name>.yml          the same, for one hcm bundle (lpm hcm init)
+  apm/<name>.yml          which assets one APM package carries (lpm apm)
 ```
 
 A mapping selects source files the way a `.gitignore` does and says where each
@@ -3043,39 +3037,10 @@ lpm apm uninstall                         # remove it again
 Commit `apm.yml` and `apm.lock.yaml`. apm manages the files like those of any
 other package: `apm uninstall <path>`, with the path that `apm.yml` lists,
 removes them without lpm. For a team, run `npm install -D light-plan`, so that
-the path is the same in every clone. APM has no flavors, so each
-role is a package of its own: `light-plan`, `light-plan-developer` and
+the path is the same in every clone. Each role is a package of its own: `light-plan`, `light-plan-developer` and
 `light-plan-pm`. `lpm apm build --dir <path>` renders all three for publishing
 in a git repository. [`docs/apm.md`](docs/apm.md) has the details, including
 why the agents lose their `tools` list unless every target is `claude`.
-
-### The same assets as an hcm bundle
-
-If you manage agent configuration with
-[hcm](https://www.npmjs.com/package/harness-config-manager), `lpm hcm init`
-registers light-plan's agents, skills and MCP server as the `light-plan` bundle,
-and from then on any project installs them the hcm way:
-
-```bash
-lpm hcm init                                 # once, and again after each upgrade
-hcm install light-plan -t claude-code        # in any project
-hcm install light-plan -t copilot --flavor developer
-hcm update light-plan                        # after re-running init
-```
-
-Without a global install, run it from the package — `npx light-plan hcm init`
-from anywhere, or `npx --no lpm hcm init` in a project that depends on
-`light-plan` (`--no` is what stops npx fetching the unrelated `lpm` package).
-
-The bundle is **rendered, not kept**: `init` builds it from the same `assets/`
-that `lpm agent` installs, at this package's version, into your per-user data
-folder (`%LOCALAPPDATA%\light-plan\hcm`, `~/Library/Application Support/…`,
-`~/.local/share/…`), then runs `hcm registry add` on it. Every bundle in
-`assets/hcm/` is registered by the one command. The two roles are hcm flavors,
-so `--flavor developer` is `lpm agent --type developer`. `lpm hcm build --dir
-<path>` renders without registering, for publishing the bundle from a repository;
-`lpm hcm remove` unregisters it; `lpm hcm init --dev` registers it in place for
-working on the assets. [`docs/hcm.md`](docs/hcm.md) has the details.
 
 ## Git strategy
 
@@ -3229,7 +3194,6 @@ still refused.
 | `lpm mcp setup` | Write the MCP config a host needs. `--file`, `-o/--output`, `--name`, `--user`, `--profile`, `--read-only`, `--allow-remote`, `--print`, `--force` |
 | `lpm agent` | Install the agents, skills and MCP config into a project. `--target`, `--type`, `--project`, `--global`, `--dir`, `--name`, `--user`, `--profile`, `--read-only`, `--no-mcp`, `--force`, `--dry-run` |
 | `lpm upgrade` | Upgrade light-plan to the latest version on the npm registry. `--check` compares the versions and installs nothing |
-| `lpm hcm init` / `build` / `remove` | Register the agents, skills and MCP server as hcm bundles; render them without registering; unregister them. `--dir`, `--dev` |
 | `lpm apm install` / `uninstall` / `build` | `install` runs Microsoft's apm on the APM package that ships with lpm. `uninstall` removes it. `build` renders the packages for publishing. `--type`, `--target`, `--project`, `--dir`, `--tools` |
 
 `lpm check` exits 1 when errors remain, so it drops straight into CI or a

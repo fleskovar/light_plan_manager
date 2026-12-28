@@ -1,32 +1,31 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
 import { BoardError } from '../../../core/index.js';
 import type { AssetFile, Role } from '../agent/assets.js';
-import { ROLES, assetsDir, loadAssetFiles } from '../agent/assets.js';
+import { ROLES, assetsDir, inRoles, loadAssetFiles } from '../agent/assets.js';
+import { matcher } from '../agent/glob.js';
 import { installFile, pointerBlock } from '../agent/install.js';
 import type { Placement } from '../agent/mapping.js';
-import { placementsFor } from '../agent/mapping.js';
-import type { Bundle } from '../hcm/bundle.js';
-import { bundlesDir, filesUnder, loadBundles, packageInfo } from '../hcm/bundle.js';
+import type { PackageDefinition } from './definition.js';
+import { definitionsDir, filesUnder, loadDefinitions, packageInfo } from './definition.js';
 
 /**
- * APM packages, rendered from the same bundle definitions as the hcm bundles.
+ * APM packages, rendered from `assets/`.
  *
  * Microsoft's Agent Package Manager (`apm`) installs a package from a folder
  * that holds an `apm.yml` manifest and a `.apm/` tree of primitives. This file
  * writes that folder from `assets/`, so `assets/` stays the only copy of the
  * agents and skills.
  *
- * Each `assets/hcm/<name>.yml` decides which assets a bundle carries: its
- * `files` rules select them, and its roles become the variants below. The
- * place of each asset in the package is fixed by APM, not chosen, so it is
- * set here by the kind of the asset. A kind with no APM place is refused, so
- * a new rule in the hcm mapping cannot vanish from the APM package unnoticed.
+ * Each `assets/apm/<name>.yml` decides which assets a package carries: its
+ * `files` patterns select them. The place of each asset in the package is fixed
+ * by APM, not chosen, so it is set here by the kind of the asset. A kind with no
+ * APM place is refused, so a new pattern cannot select a file that then
+ * vanishes from the package unnoticed.
  *
- * hcm installs one bundle with a `--flavor`. APM has no flavors, so each
- * bundle renders as one package with every role, plus one package per role.
+ * APM installs a package whole, and cannot select a role. So each definition
+ * renders as one package with every role, plus one package per role.
  *
  * @see docs/apm.md
  */
@@ -34,9 +33,9 @@ import { bundlesDir, filesUnder, loadBundles, packageInfo } from '../hcm/bundle.
 /** The first line of every rendered `apm.yml`: the mark that a folder is ours to replace. */
 export const APM_HEADER = '# Rendered by `lpm apm` from the light-plan package. Do not edit:';
 
-/** One package of a bundle: every role, or one role. */
+/** One package of a definition: every role, or one role. */
 export interface ApmVariant {
-  bundle: Bundle;
+  definition: PackageDefinition;
   /** The package name, written to `apm.yml`: `light-plan` or `light-plan-<role>`. */
   name: string;
   roles: Role[];
@@ -58,22 +57,22 @@ export interface RenderedApmPackage {
   files: number;
 }
 
-/** The variants of one bundle: the whole bundle first, then one per role. */
-export function variantsOf(bundle: Bundle): ApmVariant[] {
+/** The variants of one definition: every role first, then one per role. */
+export function variantsOf(definition: PackageDefinition): ApmVariant[] {
   return [
-    { bundle, name: bundle.name, roles: [...ROLES] },
-    ...ROLES.map((role) => ({ bundle, name: `${bundle.name}-${role}`, roles: [role] })),
+    { definition, name: definition.name, roles: [...ROLES] },
+    ...ROLES.map((role) => ({ definition, name: `${definition.name}-${role}`, roles: [role] })),
   ];
 }
 
-/** Every variant of every bundle this package ships. */
+/** Every variant of every definition that light-plan ships. */
 export function allVariants(): ApmVariant[] {
-  return loadBundles().flatMap(variantsOf);
+  return loadDefinitions().flatMap(variantsOf);
 }
 
-/** The variant that `--type` names: a role, or `all` for the whole bundle. */
-export function variantFor(bundle: Bundle, type: string | undefined): ApmVariant {
-  const variants = variantsOf(bundle);
+/** The variant that `--type` names: a role, or `all` for every role. */
+export function variantFor(definition: PackageDefinition, type: string | undefined): ApmVariant {
+  const variants = variantsOf(definition);
   if (!type || type === 'all') return variants[0]!;
   const found = variants.find((variant) => variant.roles.length === 1 && variant.roles[0] === type);
   if (!found) {
@@ -104,21 +103,18 @@ function apmFrontmatter(asset: AssetFile, options: ApmRenderOptions): Record<str
   return front;
 }
 
-/** The assets a variant carries, selected by the `files` rules of its bundle. */
-function assetsOf(variant: ApmVariant, root: string, assets: AssetFile[]): AssetFile[] {
-  const placing = {
-    harness: { name: `apm/${variant.name}`, files: variant.bundle.files },
-    scope: 'project' as const,
-    vars: { project: root, home: homedir(), root },
-  };
-  const { placements, empty } = placementsFor(placing, assets, variant.roles);
-  if (empty.length && variant.roles.length === ROLES.length) {
-    throw new BoardError(`assets/hcm/${variant.bundle.name}.yml has a rule that matches nothing`, [
-      ...empty.map((rule) => `from: ${rule.from.join(', ')}`),
-    ]);
+/** The assets a variant carries, selected by the `files` patterns of its definition. */
+function assetsOf({ definition, roles }: ApmVariant, assets: AssetFile[]): AssetFile[] {
+  // A pattern that selects nothing is nearly always a typo.
+  const empty = definition.files.filter((pattern) => {
+    const matches = matcher([pattern]);
+    return !pattern.startsWith('!') && !assets.some((asset) => matches(asset.relativePath));
+  });
+  if (empty.length) {
+    throw new BoardError(`assets/apm/${definition.name}.yml has a pattern that matches nothing`, empty);
   }
-  // A file that two rules select arrives once.
-  return [...new Map(placements.map((placement) => [placement.asset.relativePath, placement.asset])).values()];
+  const selected = matcher(definition.files);
+  return assets.filter((asset) => selected(asset.relativePath) && inRoles(asset, roles));
 }
 
 /** The first heading of a markdown text, for the description of an instruction. */
@@ -139,7 +135,7 @@ interface ShippedServer {
   env?: Record<string, string>;
 }
 
-/** The self-defined MCP server that `mcp/<name>.json` of a bundle describes. */
+/** The self-defined MCP server that `mcp/<name>.json` of a definition describes. */
 function mcpDependency(name: string, file: string): Record<string, unknown> {
   let server: ShippedServer;
   try {
@@ -194,13 +190,13 @@ export function renderApmPackage(
     ]);
   }
 
-  const own = path.join(bundlesDir(), variant.bundle.name);
+  const own = path.join(definitionsDir(), variant.definition.name);
   const shipped = filesUnder(own);
   const contexts = shipped.filter((file) => /^context\/[^/]+\.md$/.test(file));
   const servers = shipped.filter((file) => /^mcp\/[^/]+\.json$/.test(file));
   const other = shipped.filter((file) => !contexts.includes(file) && !servers.includes(file));
   if (other.length) {
-    throw new BoardError(`assets/hcm/${variant.bundle.name}/ ships a file with no place in an APM package`, [
+    throw new BoardError(`assets/apm/${variant.definition.name}/ ships a file with no place in an APM package`, [
       ...other.map((file) => `${file}: APM packages take context/*.md and mcp/*.json`),
     ]);
   }
@@ -209,7 +205,7 @@ export function renderApmPackage(
   mkdirSync(dir, { recursive: true });
   let files = 0;
 
-  const carried = assetsOf(variant, dir, assets);
+  const carried = assetsOf(variant, assets);
   for (const asset of carried) {
     const placement: Placement = { asset, file: apmPlace(asset, dir), frontmatter: apmFrontmatter(asset, options) };
     installFile(placement, { force: true, dryRun: false });
@@ -217,11 +213,11 @@ export function renderApmPackage(
   }
 
   const instructions = path.join(dir, '.apm', 'instructions');
-  if (variant.bundle.context) {
+  if (variant.definition.context) {
     mkdirSync(instructions, { recursive: true });
     const block = pointerBlock(carried);
     writeFileSync(
-      path.join(instructions, `${variant.bundle.context}.instructions.md`),
+      path.join(instructions, `${variant.definition.context}.instructions.md`),
       instruction(firstHeading(block, 'light-plan'), block),
     );
     files += 1;
@@ -238,7 +234,7 @@ export function renderApmPackage(
   const manifest = {
     name: variant.name,
     version: pkg.version,
-    description: variant.bundle.description,
+    description: variant.definition.description,
     ...(pkg.author ? { author: pkg.author } : {}),
     ...(pkg.license ? { license: pkg.license } : {}),
     dependencies: {
@@ -256,7 +252,7 @@ export function renderApmPackage(
 }
 
 /**
- * Render every variant of every bundle into `dir/<variant name>`, for
+ * Render every variant of every definition into `dir/<variant name>`, for
  * publishing: `apm install <owner>/<repo>/<variant name>#<tag>` installs one.
  */
 export function renderApmPackages(dir: string, options: ApmRenderOptions): RenderedApmPackage[] {

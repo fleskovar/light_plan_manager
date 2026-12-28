@@ -15,7 +15,6 @@ release/
 .lpm/
 .pi
 
-.hcm
 .reasonix
 
 # A `> nul` redirect under Git Bash writes a real file; git refuses to index it

@@ -9,18 +9,18 @@ assets/
   skills/<name>.md        a skill, portable frontmatter
   <anything>/...          any file at all — scripts, JSON, templates
   harnesses/<name>.yml    where all of the above lands, for one harness
-  hcm/<name>.yml          the same, for one hcm bundle (`lpm hcm init`)
+  apm/<name>.yml          which assets one APM package carries (`lpm apm`)
 ```
 
 Nothing in the code knows what an "agent" or a "skill" is. The tree is walked,
 not enumerated, and each mapping selects what it wants with `.gitignore`-style
 patterns. **Adding an asset is a file; adding a harness is a file.**
 
-Three names are reserved and never copied: `harnesses/`, `hcm/` and this
-`README.md`. A file in `hcm/` is a bundle mapping — the same copy rules, plus
-the hcm manifest fields — and a folder beside it (`hcm/light-plan/`) holds the
-files only that bundle carries, such as its MCP server file, copied as they are;
-see [`docs/hcm.md`](../docs/hcm.md).
+Three names are reserved and never copied: `harnesses/`, `apm/` and this
+`README.md`. A file in `apm/` defines one APM package: its name, its description
+and the patterns that select its assets. The folder beside it (`apm/light-plan/`)
+holds the files that only this package carries, such as its MCP server file. See
+[`docs/apm.md`](../docs/apm.md).
 
 ## Adding an asset
 

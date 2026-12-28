@@ -217,7 +217,7 @@ finishes, which is before the review closes the parent.
 
 In an agent host, the sub-agents `lpm-reviewer` and `lpm-review-evidence`
 conduct a review. `lpm agent --type developer` and
-`hcm install light-plan --flavor developer` install them.
+`lpm apm install --type developer` install them.
 
 ## Questions a team asks
 
