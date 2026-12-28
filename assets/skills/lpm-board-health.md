@@ -36,6 +36,7 @@ reported and left alone.
 | an id counter that drifted from what is on disk | an assignee who is not on the roster |
 | a stale or missing `.lpm/INDEX.md` | |
 | a container whose status is out of step with the work inside it | |
+| an unverified issue: it is closed, but its completion conditions did not pass. `--fix` runs them, and moves the issue back when one fails | a command that nobody approved on this computer |
 | a missing or wrong `project.json` of a central board (from the project folder) | a pointer that names a folder without a board |
 
 Run `lpm check` before you commit, after any hand-edit, and after every merge.
@@ -92,7 +93,9 @@ in order:
 4. **Is it in a pool nobody covers?** `team_load` reports these as `uncovered`.
    Fix with `lpm link <person> --covers <pool>`.
 5. **Is something unfinished blocking it?** `get_document { id }` → `blockedBy`.
-   `lpm task next` prints the blocked queue when nothing is ready.
+   `lpm task next` prints the blocked queue when nothing is ready. A blocker that
+   looks closed can be unverified: its completion conditions did not pass, so it
+   counts as open. `lpm check` names it. Load `lpm-conditions`.
 6. **Does the person have an identity?** `lpm me`; `board_overview` →
    `currentUser`. A null user routes nothing.
 7. **Is a profile narrowing the queue?** `lpm profile` shows the scope in force

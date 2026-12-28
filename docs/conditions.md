@@ -264,6 +264,13 @@ checks them. A layout of the board can print them itself with the value
 `conditions` ([context-templates.md](context-templates.md)). If the layout does
 not use that value, `lpm` adds the section at the end.
 
+## The skill for agents
+
+The skill `assets/skills/lpm-conditions.md` teaches agents the content of this
+document without the code paths. It also says when to use a condition, and has
+examples for each type of work. `lpm agent`, `lpm apm install` and `lpm hcm init`
+install it with the other skills. Update the skill when this document changes.
+
 ## In code
 
 | Function in `src/core/index.ts` | Does |

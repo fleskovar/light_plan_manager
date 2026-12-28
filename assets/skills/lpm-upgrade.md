@@ -156,6 +156,7 @@ works.
 | Consultations | The key `questions` on an issue type | `lpm board update` on a scrum board, or edit the config | `lpm-consultations` |
 | Reusable plans | `lpm template list` | `lpm template new` | `lpm-templates` |
 | Actions | `lpm actions list` | `lpm actions add` | `lpm-actions` |
+| Completion conditions | `lpm conditions list`, and the key `conditions` in `.lpm/config.yml` | `lpm conditions add` | `lpm-conditions` |
 | The board library | `lpm library list` | `lpm library new <id>` | `lpm` (section on the library) |
 | Brief layouts | `lpm instructions --list` | `lpm instructions --init` | `lpm-board-setup` |
 | Profiles for scoped routing | `lpm profile` | `lpm profile --init <file>` | `lpm-board-setup` |

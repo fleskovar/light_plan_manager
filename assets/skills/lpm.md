@@ -1,6 +1,6 @@
 ---
 name: lpm
-description: How to drive a light-plan board — the `lpm` CLI and the light-plan MCP server. Load this whenever a task involves a `.lpm` folder, the `lpm` command, a light-plan board, or the light-plan MCP tools (board_overview, next_tasks, create_document, …); when asked to read, populate, work or fix a board; or when a repository turns out to contain a `.lpm` directory and you need to know what it is. Start here, then load lpm-board-setup, lpm-planning, lpm-delivery or lpm-board-health for the specific job, lpm-tdd for a test-driven plan, lpm-review-gates to make features and epics wait for a review, lpm-reviewing to conduct one, lpm-upgrade after an upgrade, and lpm-writing before you write anything on the board (lpm-writing-items for the body of each type, lpm-writing-reviews for a review request, lpm-consultations for a set of questions to a senior developer or engineer), and lpm-actions before you add, run or reset an action (a command or a prompt that a change on the board fires).
+description: How to drive a light-plan board — the `lpm` CLI and the light-plan MCP server. Load this whenever a task involves a `.lpm` folder, the `lpm` command, a light-plan board, or the light-plan MCP tools (board_overview, next_tasks, create_document, …); when asked to read, populate, work or fix a board; or when a repository turns out to contain a `.lpm` directory and you need to know what it is. Start here, then load lpm-board-setup, lpm-planning, lpm-delivery or lpm-board-health for the specific job, lpm-tdd for a test-driven plan, lpm-review-gates to make features and epics wait for a review, lpm-reviewing to conduct one, lpm-upgrade after an upgrade, and lpm-writing before you write anything on the board (lpm-writing-items for the body of each type, lpm-writing-reviews for a review request, lpm-consultations for a set of questions to a senior developer or engineer), lpm-conditions before you write what must pass before an issue closes, and lpm-actions before you add, run or reset an action.
 roles:
   - developer
   - pm
@@ -14,7 +14,7 @@ body). It is versioned with git, has no server and no database, and is driven
 three ways that all produce the same board: the `lpm` CLI, an MCP server for
 agents, and a web app (`lpm ui`).
 
-This skill is the orientation and the map. Eighteen companions cover the jobs:
+This skill is the orientation and the map. Nineteen companions cover the jobs:
 
 | Skill | Load it when |
 | --- | --- |
@@ -31,7 +31,8 @@ This skill is the orientation and the map. Eighteen companions cover the jobs:
 | `lpm-writing-items` | what the body of each type must contain (epic, feature, story, task, bug, test, research, sub-task), with an example for each |
 | `lpm-writing-reviews` | how to ask a senior developer or engineer for a decision: the request, the context, the evidence, the validation steps and the attachments |
 | `lpm-consultations` | how to ask a senior developer or engineer numbered questions with a consultation, which the web app shows with options and an answer form, and how to read the answers (`lpm questions`) |
-| `lpm-actions` | giving an issue of any type a command or a prompt that fires once when a condition on the board holds: the trigger with its status, flag, attribute and date tests, the modes, the approval of commands, `lpm actions`, the MCP tools, the Actions window of the web app and agent hooks |
+| `lpm-actions` | giving an issue of any type a command or a prompt that fires once when a trigger on the board holds. It gives when to use an action, examples, the trigger with its status, flag, attribute and date tests, the modes, the approval of commands, `lpm actions`, the MCP tools, the Actions window of the web app and agent hooks |
+| `lpm-conditions` | stopping an issue from closing before its result exists: files that must change, commands that must pass, numbers that must grow. It gives when to use a condition, examples for each type of work, `lpm conditions`, the MCP tools, approvals, and what to do when `finish_task` refuses |
 | `lpm-tdd` | planning a feature test first, in small slices: a `test` issue and a build story for each slice, what to decide before the first slice, and the open-points story at the end |
 | `lpm-tdd-tests` | writing tests that a person can read and solve by hand, and the case table of a `test` issue |
 | `lpm-tdd-cycle` | working one slice: red, green, refactor, the open/closed check, and the comments that record each open point |
@@ -390,7 +391,9 @@ check_conditions { id: "LP-12" }     # runs them, and closes nothing
 - **"Unverified" means open.** An issue that says it is done, but did not pass its
   conditions, blocks its dependents. `lpm check --fix` runs them.
 
-`docs/conditions.md` of light-plan is the full reference.
+Load `lpm-conditions` before you add a condition, or when `finish_task` refuses. It
+holds the recommendations, examples for each type of work, the shared definitions
+in `.lpm/config.yml`, and what to do with each result.
 
 ## The web app, in one paragraph
 

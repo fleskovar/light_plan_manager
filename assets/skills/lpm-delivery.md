@@ -252,6 +252,8 @@ them. `finish_task` runs them and closes the issue only when all of them pass.
 - If a condition is wrong or cannot pass, flag the issue with `reason: "help"`.
   Do not edit the condition, and do not write a test or a file only to pass it.
 
+Load `lpm-conditions` for what to do with each result.
+
 After `start_task` replies `running: true`, change no file until a second call
 returns. The tool still measures the start of the work.
 

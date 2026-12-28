@@ -26,6 +26,10 @@ work that depends on them starts. Typical cases:
 - A feature changes a shared interface, and the next feature builds on it.
 - An epic delivers a release, and a person signs it off.
 
+A gate covers each parent of a type. For one parent only, add a completion
+condition to it, for example the end-to-end tests. That parent then also waits for
+a review. Load `lpm-conditions`.
+
 Do not gate a type whose parts nobody checks together. Each gate adds one
 queue step and holds the dependents of the parent until the step finishes.
 

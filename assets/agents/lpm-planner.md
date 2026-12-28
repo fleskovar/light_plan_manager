@@ -557,10 +557,28 @@ If a flag has been sitting for a while and you cannot answer it, that is
 information too — say so on the issue, and consider whether the work should be
 unscheduled rather than held open.
 
+## Conditions: proof that the work is complete
+
+An issue can hold completion conditions. `finish_task` closes the issue only when
+all of them pass. Load the `lpm-conditions` skill before you write one.
+
+- **Look for a proof in each acceptance criterion.** When a file, a command or one
+  number can prove it, add a condition with `save_condition`. Leave the other
+  criteria to the reviewer.
+- **Combine a command with a change.** `npm test` can pass before the work starts.
+  Add `changed: ["test/**"]` or a number of tests that must grow.
+- **Use one to four conditions.** Put the slow checks on the feature.
+- **Add them before the work starts.** The tools refuse a change after the first
+  claim.
+- **Name the commands that wait.** The issue cannot start until a person runs
+  `lpm conditions approve <id>`. List the issues and the commands in your summary.
+- **Suggest a shared definition for a repeated command.** It is the key
+  `conditions` of `.lpm/config.yml`. Ask the person before you change that file.
+
 ## Actions: work that a change on the plan starts
 
 An issue of any type can hold actions: a command or a prompt that fires once
-when a condition on the board holds. Examples are "when every child feature of
+when a trigger on the board holds. Examples are "when every child feature of
 this epic is done, plan the retrospective" and "when the upstream story is
 flagged `help`, page the team". Load the `lpm-actions` skill before you write
 one.

@@ -548,8 +548,9 @@ unknown status is valid and never fires.
 ## The skill for agents
 
 The skill `assets/skills/lpm-actions.md` teaches agents the content of this
-document without the code paths. `lpm agent` and `lpm hcm init` install it with
-the other skills. Update the skill when this document changes.
+document without the code paths. It also says when to use an action, and has
+examples. `lpm agent`, `lpm apm install` and `lpm hcm init` install it with the
+other skills. Update the skill when this document changes.
 
 ## Known limits
 

@@ -96,6 +96,22 @@ describe('lpm apm', () => {
     }
   });
 
+  it('teaches conditions and actions in every variant, and the index names both skills', () => {
+    const dir = tmp();
+    renderApmPackages(dir, { tools: false });
+    for (const variant of allVariants()) {
+      const skill = (name: string): string =>
+        readFileSync(path.join(dir, variant.name, '.apm', 'skills', name, 'SKILL.md'), 'utf8');
+      for (const name of ['lpm-conditions', 'lpm-actions']) {
+        expect(skill(name)).toMatch(/^## When to use/m);
+        expect(skill(name)).toMatch(/^### Recommendations$/m);
+        expect(skill('lpm')).toContain(`| \`${name}\` |`);
+      }
+      // `docs/` is not in the npm package, so a skill cannot send a reader there.
+      expect(skill('lpm')).not.toContain('docs/conditions.md');
+    }
+  });
+
   it('keeps the tools of the agents only when asked', () => {
     const dir = tmp();
     renderApmPackage(variantFor(bundle, 'all'), dir, { tools: true });

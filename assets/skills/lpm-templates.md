@@ -90,10 +90,13 @@ Three things it refuses, all of them on purpose:
 the top level, which only works for a template of a top-level type.
 
 A template can hold actions: commands or prompts that fire once when a
-condition on the board holds. A template never fires its actions.
+trigger on the board holds. A template never fires its actions.
 `instantiate_template` copies them onto each issue it creates, with the
 parameters filled in. A copied command waits for a person to approve it when a
 parameter changed its text. Load `lpm-actions` for the details.
+
+A template holds no completion conditions. Add them to the new issues after
+`instantiate_template`, before the work starts. Load `lpm-conditions`.
 
 ## Writing a template
 

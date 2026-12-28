@@ -524,11 +524,13 @@ An issue can have completion conditions. The brief lists them, and
   only to pass it.
 - When a condition is wrong, or a command waits for an approval, call
   `flag_issue`. Never edit `_conditions.md`.
+- Load the `lpm-conditions` skill when `finish_task` refuses, or before you create an
+  issue whose result a file, a command or a number can prove.
 
 ## Actions that your work fires
 
 An issue of any type can hold actions: a command or a prompt that fires once
-when a condition on the board holds. Your status changes and flags can fire
+when a trigger on the board holds. Your status changes and flags can fire
 them. Load the `lpm-actions` skill before you add, run or reset one.
 
 - **Read each reply for prompts.** When a reply says "This change fired auto

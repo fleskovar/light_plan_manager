@@ -1,6 +1,6 @@
 ---
 name: lpm-actions
-description: "How to give an issue on a light-plan board an action: a shell command, a prompt, or both, that fires once when a condition on the board holds. Load this before you add, change, run, reset or remove an action, when a tool reply says that a change fired auto actions or carries a prompt, when you see a file `_actions.md`, or when a task involves `lpm actions`, the MCP tools list_actions, save_action, remove_action, run_actions or reset_action, an agent hook that runs the actions, or the Actions window of the web app. It gives the definition, the trigger with its attribute and date tests, the modes, the approval of commands, the run state, templates and copies, the CLI, the MCP tools, the web app and recipes."
+description: "How to give an issue on a light-plan board an action: a shell command, a prompt, or both, that fires once when a trigger on the board holds. Load this before you add, change, run, reset or remove an action, when a tool reply says that a change fired auto actions or carries a prompt, when you see a file `_actions.md`, or when a task involves `lpm actions`, the MCP tools list_actions, save_action, remove_action, run_actions or reset_action, an agent hook that runs the actions, or the Actions window of the web app. It gives the definition, the trigger with its attribute and date tests, the modes, the approval of commands, the run state, templates and copies, the CLI, the MCP tools, the web app, when to use an action and when not to, and examples."
 roles:
   - developer
   - pm
@@ -26,6 +26,51 @@ Every issue type holds actions: an epic, a feature, a story, a bug, a sub-task
 and every type that the board declares. A registry template holds actions too,
 and never fires them. A period, a resource, a squad and a registry folder hold
 no actions.
+
+An action does something **after** a change of the board. To stop an issue from
+closing **before** its work is complete, use a completion condition. Load
+`lpm-conditions`.
+
+## When to use an action
+
+| You want | Use |
+| --- | --- |
+| Do something when an issue changes its status, its flag or an attribute | An action |
+| Remind somebody of a date | An action with a date test, and a scheduler |
+| Prove that the work of an issue is complete | A condition (`lpm-conditions`) |
+| Make one issue wait for another issue | A dependency (`link_issues`) |
+| Do work that needs an estimate, an assignee or a review | An issue |
+| Do something on each commit or each push | A git hook or the CI |
+
+These cases give the most value:
+
+- The step is small, and people often forget it: a cleanup, a notice, a changelog.
+- The step belongs between two issues, so no issue holds it.
+- The moment is not known when you write the plan: "when the last story is done".
+- Each feature from one template needs the same step.
+
+### Recommendations
+
+1. **Start with `prompt` and `manual`.** A prompt needs no approval, and the agent
+   can adapt the work to the facts. Use `run` when the step is always the same.
+2. **Use `auto` only for a short command that is safe without a person.** The
+   reply of the write that fires the action waits until the command ends. Keep a
+   deployment, a release or a message to a customer `manual`.
+3. **Put the action on the issue that the work belongs to.** "When LP-11 is done,
+   update LP-12" is an action of LP-12 with `source: upstream`.
+4. **Prefer a relation to a list of ids.** `upstream` and `children` stay correct
+   when the plan changes, and also in a copy or a template.
+5. **Give one action one step.** Two steps in one command share one result, so you
+   cannot repeat only the step that failed.
+6. **Write a command that is safe to run twice.** Somebody can reset the action.
+   On a board shared through git, two computers can fire it before they sync.
+7. **Write a prompt that stands alone.** Name the issue, the input, the result and
+   where to report it. The agent that gets the prompt did not see the plan.
+8. **Never write a secret in `run`.** Git commits the file. Read the secret from an
+   environment variable or from a script.
+9. **Test the trigger first.** `lpm actions run LP-12 docs --dry-run` prints what is
+   due and fires nothing. An action whose trigger already holds fires on the next
+   run.
 
 ## Where an action is stored
 
@@ -70,11 +115,11 @@ actions:
 | `title` | Text | The id | What the action does, in a few words. |
 | `mode` | `manual`, `auto` | `manual` | When the action can fire. See [Modes](#modes). |
 | `when.source` | `self`, `upstream`, `downstream`, `parent`, `children`, or a list of issue ids | `self` | The issues that the trigger reads. |
-| `when.status` | A list of status ids | Empty | A source issue meets the condition when its status is in the list. |
-| `when.flag` | A list of `blocked`, `paused`, `help`, or `[any]` | Empty | A source issue meets the condition when its flag is in the list. `any` accepts every flag. |
+| `when.status` | A list of status ids | Empty | A source issue meets the trigger when its status is in the list. An issue whose completion conditions did not pass does not meet it. |
+| `when.flag` | A list of `blocked`, `paused`, `help`, or `[any]` | Empty | A source issue meets the trigger when its flag is in the list. `any` accepts every flag. |
 | `when.attributes` | Attribute name -> a value test | Empty | Each named attribute must pass its test. See [Attribute tests](#attribute-tests). |
 | `when.dates` | Date field -> a date test | Empty | Each named date must pass its test. See [Date tests](#date-tests). |
-| `when.match` | `all`, `any` | `all` | `all`: every source issue must meet the condition. `any`: one source issue is enough. |
+| `when.match` | `all`, `any` | `all` | `all`: every source issue must meet the trigger. `any`: one source issue is enough. |
 | `run` | A shell command | None | The runner runs the command in the project folder. |
 | `prompt` | Markdown | None | Instructions for the agent or the person who runs the action. |
 | `timeout` | Whole seconds above 0 | `300` | The runner stops the command after this time. |
@@ -82,7 +127,7 @@ actions:
 
 A definition must have `run`, `prompt`, or both. The key `when` must name at
 least one of `status`, `flag`, `attributes` and `dates`. A source issue must
-meet every condition that `when` names. The CLI, the MCP tools and the web form
+meet every test that `when` names. The CLI, the MCP tools and the web form
 refuse the same definitions with the same sentences.
 
 The status ids and the attribute names come from `.lpm/config.yml`. Call
@@ -205,7 +250,7 @@ from a hand edit runs on the next write of anybody on the team.
 | --- | --- |
 | File | `.lpm/local.json`, which git ignores |
 | Key | `approved_commands` |
-| Values | A list of SHA-256 digests of the trimmed text of `run` |
+| Values | A list of SHA-256 digests of the trimmed text of `run`. Completion conditions use the same list |
 | Default | Absent, which means that no command is approved |
 | Written by | `lpm actions add`, `lpm actions edit`, `lpm actions approve` and the web app |
 
@@ -249,7 +294,7 @@ The runner writes the key `fired` on each action that it fires:
 | `by` | The resource of the checkout (`lpm me`), else the git identity. Under MCP, the session user. |
 | `result` | `running`, `ok`, `failed`, `delivered` |
 | `exit_code` | The exit code of the command. Absent when there is no command or the command did not exit. |
-| `sources` | The source issues that met the condition |
+| `sources` | The source issues that met the trigger |
 
 | Result | Meaning |
 | --- | --- |
@@ -302,7 +347,7 @@ A command receives these environment variables:
 | `LPM_ACTION_TITLE` | The action title |
 | `LPM_ACTION_ISSUE` | The id of the issue that holds the action |
 | `LPM_ACTION_ISSUE_TITLE` | The title of that issue |
-| `LPM_ACTION_SOURCES` | The ids of the source issues that met the condition, separated by commas |
+| `LPM_ACTION_SOURCES` | The ids of the source issues that met the trigger, separated by commas |
 | `LPM_BOARD_PATH` | The board folder, so that an `lpm` inside the command works on the same board |
 
 A command that runs `lpm` writes the board in its own process. That process
@@ -507,6 +552,93 @@ valid, and it never fires.
 Replace `done`, `help`, `needed_by` and `story_points` with the names that
 `board_overview` gives for the board.
 
+## Examples
+
+Each example uses the statuses of a scrum board.
+
+**Hand the result to the next story.** LP-12 depends on LP-11. The prompt gives the
+agent of LP-12 the facts that LP-11 found.
+
+```
+save_action { issue: "LP-12", id: "handover", title: "Read what LP-11 decided",
+              when: { source: "upstream", status: ["done"] },
+              prompt: "Read the last comments of the upstream stories. When one of them changed an interface that LP-12 uses, correct the requirements of LP-12 and say so in a comment." }
+```
+
+**Write the release notes when all features are done.** The epic holds the action.
+
+```
+save_action { issue: "LP-2", id: "release-notes",
+              when: { source: "children", status: ["done"] },
+              prompt: "Every feature of LP-2 is done. Write the release notes in CHANGELOG.md: one line for each feature, with its id." }
+```
+
+**Collect the evidence when a feature waits for its review.** The board needs a
+review gate, or the feature needs completion conditions.
+
+```
+save_action { issue: "LP-3", id: "evidence",
+              when: { source: "self", status: ["to_review"] },
+              prompt: "Add a comment to LP-3 for the reviewer. List the commits of each story, the test command and its result." }
+```
+
+**Send a message when an upstream story asks for help.** The address of the webhook
+comes from the environment. The script reads `LPM_ACTION_ISSUE` and
+`LPM_ACTION_SOURCES`.
+
+```bash
+lpm actions add LP-12 notify --mode auto --source upstream --flag help --match any \
+  --run "node scripts/notify-chat.mjs" --timeout 30
+```
+
+**Prepare the workspace when a story starts.**
+
+```bash
+lpm actions add LP-12 install --mode auto --source self --status in_progress \
+  --run "npm ci" --timeout 600
+```
+
+**Deploy to staging when every story is done.** A person starts it with
+`lpm actions run LP-3 staging`.
+
+```bash
+lpm actions add LP-3 staging --source children --status done \
+  --run "npm run deploy:staging" --timeout 900
+```
+
+**Measure the result one week after the story closed.** A scheduler runs
+`lpm actions run --quiet` each day. A later change of the story moves the date.
+
+```bash
+lpm actions add LP-12 measure --source self --status done --date "updated<=today-7" \
+  --prompt "LP-12 closed a week ago. Compare the error rate with the goal in its body, and add the numbers in a comment."
+```
+
+**Escalate work that stopped.**
+
+```
+save_action { issue: "LP-2", id: "escalate",
+              when: { source: "children", flag: ["blocked"], match: "any" },
+              prompt: "A feature of LP-2 is blocked. Read its flag comment. Answer it, or name the person who can." }
+```
+
+### Actions together with conditions
+
+A `status` test waits until the completion conditions of the source issue pass. The
+two together make a safe chain:
+
+1. LP-11 has the condition `npm test`. It closes only when the tests pass.
+2. LP-12 has an action with `source: upstream` and `status: [done]`.
+3. The action fires only after LP-11 passed its tests.
+
+```bash
+lpm conditions add LP-11 tests --run "npm test"
+lpm actions add LP-12 staging --source upstream --status done --run "npm run deploy:staging"
+```
+
+Do not use an action to check the work of an issue. The action fires after the
+issue closed, and a failed action does not open the issue again.
+
 ## Hard rules
 
 - Read the statuses and attributes of the board before you write a trigger.
@@ -516,6 +648,7 @@ Replace `done`, `help`, `needed_by` and `story_points` with the names that
   command.
 - Do what a delivered prompt says, and record it in a comment on the issue that
   holds the action.
+- Do not write a password, a token or a private address in `run` or `prompt`.
 - Do not reset an action to make it fire again unless the person or the plan
   asks for a second run.
 - Do not use `force` to skip a trigger that does not hold, unless a person asks

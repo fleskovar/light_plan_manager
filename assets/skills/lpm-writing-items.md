@@ -205,6 +205,7 @@ passes. Add it with `save_condition` before the work starts:
 - Do not write a condition for a quality that a person must judge.
 - A person must approve each new command with `lpm conditions approve <id>`. The
   issue cannot start until then, so name the commands in your summary.
+- Load `lpm-conditions` for more examples and for the limits of each kind.
 
 **Frequent defects.**
 

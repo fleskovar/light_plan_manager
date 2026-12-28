@@ -20,8 +20,9 @@ Do not log a question, an explanation, a code review without changes or a one-li
 3. Call `list_templates`. When a template covers the work, call `instantiate_template`.
 4. Otherwise, call `create_document` with the type that fits the work, for example `bug` for a defect. Place it under the parent that fits and link it to related issues with `link_issues`.
 5. Write the title and the body with the `lpm-writing` and `lpm-writing-items` skills. State the problem or the goal, the requirements and the definition of done.
-6. Call `start_task` before you change code. Call `add_comment` when you learn something that the next reader needs.
-7. Call `finish_task` with a handover note when the work is done. Call `flag_issue` when you cannot continue and say what would unblock you.
+6. When a file, a command or a number can prove that the work is complete, add a condition with `save_condition`. Do it before the work starts. When a step must follow a change of the board, add an action with `save_action`. The skills `lpm-conditions` and `lpm-actions` say when each one helps.
+7. Call `start_task` before you change code. Call `add_comment` when you learn something that the next reader needs.
+8. Call `finish_task` with a handover note when the work is done. Call `flag_issue` when you cannot continue and say what would unblock you.
 
 ### Rules
 
