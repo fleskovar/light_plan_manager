@@ -1,5 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
-import { spawn } from 'node:child_process';
 import type { ActionFired, ActionMode, ActionResult, ActionRunDto } from '../../shared/actions.js';
 import { firedToRecord } from '../../shared/actions.js';
 import type { HeldAction } from '../board/actions.js';
@@ -11,6 +9,7 @@ import { anyActionFile, appendActionLog, readActionFile, writeActionFile } from 
 import { nowIso } from '../storage/document.js';
 import type { BoardPaths } from '../storage/paths.js';
 import { actionAuthor } from './actions.js';
+import { runCommand } from './run-command.js';
 import { boardWrite } from './shared.js';
 import { muteWriteNotes, onBoardWritten } from './write-events.js';
 
@@ -51,9 +50,6 @@ export interface RunActionsOptions {
   /** Called before a command starts, so a front end can say what it waits for. */
   onStart?: (held: HeldAction) => void;
 }
-
-/** The last part of a command's output that a run keeps. */
-export const ACTION_OUTPUT_LIMIT = 8_000;
 
 function select(board: LoadedBoard, options: RunActionsOptions): HeldAction[] {
   if ((options.action || options.force) && !options.issue) {
@@ -121,84 +117,6 @@ function writeFired(
       return true;
     }),
   );
-}
-
-interface CommandResult {
-  exitCode: number | null;
-  output: string;
-  error: string | null;
-}
-
-/**
- * Stop a command and every process it started. The shell is the child, and
- * the command is a grandchild that holds the output pipes, so stopping the
- * shell alone leaves the command running and the pipes open. On Windows,
- * `taskkill /T` stops the tree. Elsewhere the command runs in its own process
- * group, and the signal goes to the group.
- */
-function stopTree(child: ChildProcess): void {
-  if (child.pid === undefined) return;
-  try {
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    } else {
-      process.kill(-child.pid, 'SIGTERM');
-    }
-  } catch {
-    child.kill();
-  }
-}
-
-/** How long a stopped command may take to close its pipes before the run gives up on them. */
-const STOP_GRACE_MS = 3_000;
-
-/** Run `command` through the shell, keep the last part of its output, and stop it after `timeout` seconds. */
-export function runCommand(
-  command: string,
-  options: { cwd: string; env: NodeJS.ProcessEnv; timeout: number },
-): Promise<CommandResult> {
-  return new Promise((resolve) => {
-    let output = '';
-    let timedOut = false;
-    let settled = false;
-    const keep = (chunk: Buffer): void => {
-      output = (output + chunk.toString('utf8')).slice(-ACTION_OUTPUT_LIMIT);
-    };
-    const finish = (result: CommandResult): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      clearTimeout(grace);
-      resolve(result);
-    };
-    const stopped = (): string => `The command did not finish in ${options.timeout} seconds and was stopped.`;
-
-    let child: ChildProcess;
-    try {
-      child = spawn(command, {
-        cwd: options.cwd,
-        env: options.env,
-        shell: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        // Its own process group outside Windows, so `stopTree` can signal the command too.
-        detached: process.platform !== 'win32',
-      });
-    } catch (error) {
-      resolve({ exitCode: null, output: '', error: (error as Error).message });
-      return;
-    }
-    let grace: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stopTree(child);
-      grace = setTimeout(() => finish({ exitCode: null, output, error: stopped() }), STOP_GRACE_MS);
-    }, options.timeout * 1000);
-    child.stdout?.on('data', keep);
-    child.stderr?.on('data', keep);
-    child.on('error', (error) => finish({ exitCode: null, output, error: error.message }));
-    child.on('close', (code) => finish({ exitCode: timedOut ? null : code, output, error: timedOut ? stopped() : null }));
-  });
 }
 
 function envFor(board: LoadedBoard, held: HeldAction): NodeJS.ProcessEnv {

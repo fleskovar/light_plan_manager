@@ -6,6 +6,7 @@ import type { ActionState } from '../../shared/actions.js';
 import type { Issue, Template } from '../model/types.js';
 import { readActionFile } from '../storage/actions.js';
 import { readLocal } from '../storage/local.js';
+import { isUnverified } from './conditions.js';
 import type { LoadedBoard } from './load.js';
 import { childrenOf } from './query.js';
 
@@ -123,7 +124,8 @@ export function meetsTrigger(
   trigger: ActionTrigger,
   options: EvaluateOptions = {},
 ): boolean {
-  if (trigger.status.length && !trigger.status.includes(issue.status)) return false;
+  // An unverified issue says that it is done, but its conditions did not pass yet.
+  if (trigger.status.length && (!trigger.status.includes(issue.status) || isUnverified(board, issue))) return false;
   if (trigger.flag.length) {
     if (issue.flag === null) return false;
     if (!trigger.flag.includes(ANY_FLAG) && !trigger.flag.includes(issue.flag)) return false;

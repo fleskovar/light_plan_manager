@@ -11,6 +11,7 @@ import type { AnyNode, BaseNode, Issue, NodeKind, Period, Resource, TypeDef } fr
 import { hasPeriods, hasResources } from '../model/types.js';
 import { appendActivityEntry } from '../storage/activity.js';
 import { sameStamp, stampOf } from '../storage/atomic.js';
+import { readConditionFile, writeConditionFile } from '../storage/conditions.js';
 import { writeNode } from '../storage/document.js';
 import { withBoardWrite } from './git-sync.js';
 import { collectionDir, displayPath, documentFileName, nodeDirName } from '../storage/paths.js';
@@ -81,6 +82,19 @@ export function writeDocument(board: LoadedBoard, node: AnyNode): void {
   writeNode(node, board.config);
   const stamp = stampOf(node.file);
   if (stamp) board.stamps.set(node.file, stamp);
+}
+
+/**
+ * Delete the record that says the conditions of an issue passed, because the
+ * issue gets another status. The conditions then have to pass again before the
+ * issue counts as finished. The baseline stays. @see docs/conditions.md
+ */
+export function forgetRecord(board: LoadedBoard, issue: Issue): void {
+  const state = board.conditions.get(issue.id);
+  if (!state?.hasRecord) return;
+  const file = readConditionFile(issue.dir);
+  if (file && !file.error) writeConditionFile(issue.dir, { ...file, record: undefined });
+  board.conditions.set(issue.id, { ...state, hasRecord: false });
 }
 
 /**

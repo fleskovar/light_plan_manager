@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DELETED_DIGEST } from '../../shared/conditions.js';
 
 function git(cwd: string, args: string[]): string | null {
   try {
@@ -73,4 +76,82 @@ export function gitFileCreationDate(file: string): string | null {
   const dir = path.dirname(file);
   const out = git(dir, ['log', '--diff-filter=A', '--format=%aI', '-1', '--', file]);
   return out ? out.split('\n')[0]! : null;
+}
+
+/** Run git and return its output unchanged, or null when it fails. For lists that can be long. */
+function gitRaw(cwd: string, args: string[]): string | null {
+  try {
+    return execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 256 * 1024 * 1024,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The commit that the work tree of `dir` is on, or null outside a repository.
+ * A repository without a commit gives the empty tree, so that a comparison with
+ * the result reports each file as new.
+ */
+export function gitHead(dir: string): string | null {
+  if (!isGitRepo(dir)) return null;
+  return git(dir, ['rev-parse', '--verify', '-q', 'HEAD']) ?? git(dir, ['hash-object', '-t', 'tree', '--stdin']);
+}
+
+/** True when the repository of `dir` has the commit or tree `ref`. The empty tree always exists. */
+export function gitHasTree(dir: string, ref: string): boolean {
+  return git(dir, ['rev-parse', '--verify', '-q', `${ref}^{tree}`]) !== null;
+}
+
+/** The SHA-256 digest of a file, `deleted` when it does not exist, or its size and time when it cannot be read. */
+function digestOfPath(file: string): string {
+  try {
+    const stats = lstatSync(file, { throwIfNoEntry: false });
+    if (!stats) return DELETED_DIGEST;
+    try {
+      const content = stats.isSymbolicLink() ? readlinkSync(file) : readFileSync(file);
+      return createHash('sha256').update(content).digest('hex');
+    } catch {
+      // A submodule folder, or a file too large to read whole.
+      return `${stats.size}:${Math.trunc(stats.mtimeMs)}`;
+    }
+  } catch {
+    return DELETED_DIGEST;
+  }
+}
+
+/**
+ * Each file below `dir` that is different from `ref` now, committed or not,
+ * with its digest. A path is relative to `dir`, with forward slashes. A
+ * deleted file has the digest `deleted`. A renamed file is one deleted file
+ * and one new file. Files that git ignores, and every file below one of the
+ * folders `without`, are left out. Null when git cannot answer.
+ */
+export function gitDifferences(dir: string, ref: string, without: readonly string[]): Map<string, string> | null {
+  const tracked = gitRaw(dir, ['diff', '--name-only', '--no-renames', '--no-ext-diff', '--relative', '-z', ref, '--']);
+  const untracked = gitRaw(dir, ['ls-files', '--others', '--exclude-standard', '-z']);
+  if (tracked === null || untracked === null) return null;
+
+  const real = (folder: string): string => {
+    try {
+      return realpathSync(folder);
+    } catch {
+      return path.resolve(folder);
+    }
+  };
+  const base = real(dir);
+  const excluded = without
+    .map((folder) => path.relative(base, real(folder)).split(path.sep).join('/'))
+    .filter((relative) => relative && !relative.startsWith('..') && !path.isAbsolute(relative));
+
+  const found = new Map<string, string>();
+  for (const file of new Set(`${tracked}${untracked}`.split('\0'))) {
+    if (!file || excluded.some((folder) => file === folder || file.startsWith(`${folder}/`))) continue;
+    found.set(file, digestOfPath(path.join(dir, file)));
+  }
+  return found;
 }

@@ -4,6 +4,7 @@ import type { ViewDocument } from '../../shared/index.js';
 import { remapChanges } from '../../shared/index.js';
 import { pullBeforeWrite } from '../git.js';
 import { documentCache, readBoardShared } from '../board-cache.js';
+import { verifyInBackground } from '../conditions.js';
 import { HttpError, readJson, sendJson } from '../http/respond.js';
 import type { Router } from '../http/router.js';
 import { applyChanges } from '../../sync/apply.js';
@@ -85,5 +86,11 @@ export function viewRoutes(router: Router, paths: BoardPaths): void {
       board: result.board,
       view: saved,
     });
+    const moved = view.changes.filter((change) => change.kind === 'update' && change.patch.status !== undefined);
+    verifyInBackground(
+      paths,
+      moved.map((change) => change.id),
+      true,
+    );
   });
 }

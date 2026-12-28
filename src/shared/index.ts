@@ -20,6 +20,8 @@
  * the questions and the answers of a consultation are laid out in its body.
  * `actions` defines what an entry of `_actions.md` may hold and how a trigger is
  * described, `action-conditions` the attribute and date tests of a trigger, so the CLI, the MCP tools and the panel use the same words.
+ * `conditions` defines what an entry of `_conditions.md` may hold, and `glob` the path patterns that it reads.
+ * `condition-gate` tells which issues are unverified and which parents wait because of their conditions.
  * `activity` holds the marker of the activity section that `questions` stops at.
  *
  * Both sides depend on this folder and on nothing of each other's.
@@ -32,10 +34,13 @@ export * from './blocking.js';
 export * from './board-config.js';
 export * from './changes.js';
 export * from './cohesion.js';
+export * from './condition-gate.js';
+export * from './conditions.js';
 export * from './dependency-rollup.js';
 export * from './errors.js';
 export * from './flag-rollup.js';
 export * from './git-sync.js';
+export * from './glob.js';
 export * from './library-id.js';
 export * from './model.js';
 export * from './period-stance.js';

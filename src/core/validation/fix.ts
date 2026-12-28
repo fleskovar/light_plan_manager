@@ -5,16 +5,17 @@ import { DEFAULT_CAPACITY, isUnassigned, loadBoard } from '../board/load.js';
 import { nodesOf } from '../board/query.js';
 import { boardFlagRollups } from '../board/flag-rollup.js';
 import { boardRollups } from '../board/rollup.js';
-import { hierarchyFor, prefixFor, statusIds } from '../config/lookup.js';
+import { hierarchyFor, prefixFor, statusIds, terminalStatusId } from '../config/lookup.js';
 import { initialValueFor, isEmpty } from '../model/attributes.js';
 import type { AnyNode, NodeKind } from '../model/types.js';
 import { fileTimestamp, nowIso } from '../storage/document.js';
 import { gitFileCreationDate, gitIdentity } from '../storage/git.js';
 import { writeBoardIndex } from '../operations/board-index.js';
-import { boardWrite, writeDocument } from '../operations/shared.js';
+import { boardWrite, forgetRecord, writeDocument } from '../operations/shared.js';
 import { writeFlagRollups, writeRollups } from '../operations/rollup.js';
 import { ensureLocalIgnored } from '../storage/local.js';
 import { writeProjectFile } from '../storage/central.js';
+import { conditionsFilePath } from '../storage/conditions.js';
 import { PROJECT_FILE, displayPath, nodeDirName } from '../storage/paths.js';
 import { projectFileProblem } from './checks/central.js';
 import { allocateIds, counterFor, numberOf, readState, writeState } from '../storage/state.js';
@@ -281,6 +282,15 @@ function fixUnderLock(board: LoadedBoard): string[] {
   // is not the hot path.
   const before = readIndex(board.paths.indexPath);
   const after = loadBoard(board.paths);
+
+  // A record belongs to the close that wrote it. An issue that a hand edit
+  // reopened would otherwise close the next time without a check.
+  const end = terminalStatusId(after.config);
+  for (const issue of after.issues) {
+    if (issue.status === end || !after.conditions.get(issue.id)?.hasRecord) continue;
+    forgetRecord(after, issue);
+    actions.push(`${displayPath(after.paths, conditionsFilePath(issue.dir))}: record deleted (status is ${issue.status})`);
+  }
 
   // A container's status is derived from the work inside it, so a board where
   // the last story was closed by hand has features and epics still claiming to

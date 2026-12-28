@@ -47,6 +47,15 @@
  *     review status and one child is open, the parent moves to the first
  *     active status, or to the default status when no child is begun.
  *
+ * An issue with completion conditions changes two more things
+ * (docs/conditions.md):
+ *
+ *   - **The roll-up never closes an issue that has conditions**
+ *     (`hasConditions`). A container of that kind is gated. An atomic issue
+ *     keeps its status, and the person who works on it closes it.
+ *   - **An unverified child counts as open** (`isUnverified`). It says that it is
+ *     finished, but its conditions did not pass yet.
+ *
  * Imports nothing, so it compiles for Node and for the browser alike.
  */
 
@@ -76,8 +85,12 @@ export interface RollupLookup {
   childIdsOf(id: string): readonly string[];
   /** The status this issue holds. */
   statusOf(id: string): string;
-  /** True when the type of this issue has `rollup: review`. */
+  /** True when the type of this issue has `rollup: review`, or when it is a container with conditions. */
   isGated(id: string): boolean;
+  /** True when this issue has completion conditions. Absent means no issue has any. */
+  hasConditions?(id: string): boolean;
+  /** True when this issue is in the first end state and its conditions did not pass. Absent means none is. */
+  isUnverified?(id: string): boolean;
 }
 
 /** A status a parent should be moved to, because of what is inside it. */
@@ -100,13 +113,15 @@ function agreedEndState(children: readonly string[]): string | null {
  *
  * `children` are the statuses of the issues directly inside it. A parent with
  * nothing inside it answers for itself and is never touched. `gated` is true
- * when the type of the parent has `rollup: review`.
+ * when the parent waits for a review. `holds` is true when the parent has
+ * conditions, so only a check of them can close it.
  */
 export function rolledUpStatus(
   current: string,
   children: readonly string[],
   rules: StatusRules,
   gated = false,
+  holds = false,
 ): string | null {
   if (!children.length) return null;
   const waits = gated && rules.reviewWaitStatus !== null;
@@ -119,6 +134,7 @@ export function rolledUpStatus(
       if (rules.isReview(current)) return null;
       return rules.reviewWaitStatus !== current ? rules.reviewWaitStatus : null;
     }
+    if (holds) return null;
     const target = agreedEndState(children) ?? rules.terminalStatus;
     return target && target !== current ? target : null;
   }
@@ -171,6 +187,21 @@ export function rollupsFrom(
   return walkUp(start, new Set(), lookup, rules);
 }
 
+/**
+ * The statuses of the issues inside `id`, as the roll-up counts them. An
+ * unverified child counts as work in progress.
+ */
+function childStatuses(
+  id: string,
+  statusOf: (id: string) => string,
+  lookup: RollupLookup,
+  rules: StatusRules,
+): string[] {
+  return lookup
+    .childIdsOf(id)
+    .map((child) => (lookup.isUnverified?.(child) ? (rules.activeStatus ?? rules.defaultStatus) : statusOf(child)));
+}
+
 function walkUp(
   start: string | null,
   seen: Set<string>,
@@ -187,9 +218,10 @@ function walkUp(
     const was = statusOf(current);
     const next = rolledUpStatus(
       was,
-      lookup.childIdsOf(current).map(statusOf),
+      childStatuses(current, statusOf, lookup, rules),
       rules,
       lookup.isGated(current),
+      lookup.hasConditions?.(current) ?? false,
     );
     if (!next) break;
     moved.set(current, next);
@@ -218,10 +250,10 @@ export function rollupsAcross(
   const out: StatusRollup[] = [];
 
   for (const id of ids) {
-    const children = lookup.childIdsOf(id);
+    const children = childStatuses(id, statusOf, lookup, rules);
     if (!children.length) continue;
     const was = statusOf(id);
-    const next = rolledUpStatus(was, children.map(statusOf), rules, lookup.isGated(id));
+    const next = rolledUpStatus(was, children, rules, lookup.isGated(id), lookup.hasConditions?.(id) ?? false);
     if (!next) continue;
     moved.set(id, next);
     out.push({ id, from: was, to: next });

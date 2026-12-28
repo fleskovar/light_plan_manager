@@ -4,6 +4,7 @@ import { actionMarks } from './action-dto.js';
 import type {
   AttributeDef,
   BoardConfig,
+  ConditionState,
   Issue,
   LoadedBoard,
   QueueSimulation,
@@ -149,7 +150,7 @@ function toBase(node: Issue | Period | Resource | Squad | Template): NodeDtoBase
   };
 }
 
-export function toIssue(issue: Issue, marks?: ActionMarks): IssueDto {
+export function toIssue(issue: Issue, marks?: ActionMarks, conditions?: ConditionState): IssueDto {
   return {
     ...toBase(issue),
     kind: 'issue',
@@ -162,6 +163,7 @@ export function toIssue(issue: Issue, marks?: ActionMarks): IssueDto {
     relatedFiles: issue.related_files,
     actions: marks?.held.get(issue.id) ?? [],
     actionTriggers: marks?.triggers.get(issue.id) ?? [],
+    ...(conditions ? { conditions: { count: conditions.count, verified: conditions.hasRecord } } : {}),
   };
 }
 
@@ -215,7 +217,7 @@ export function toSnapshot(board: LoadedBoard): BoardSnapshot {
   const marks = actionMarks([...boardActions(board), ...templateActions(board)]);
   return {
     config: toConfig(board),
-    issues: board.issues.map((issue) => toIssue(issue, marks)),
+    issues: board.issues.map((issue) => toIssue(issue, marks, board.conditions.get(issue.id))),
     periods: board.periods.map(toPeriod),
     resources: board.resources.map((resource) => toResource(board, resource)),
     squads: board.squads.map(toSquad),

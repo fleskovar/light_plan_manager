@@ -2,7 +2,8 @@
  * The filesystem and git adapters — everything that knows how a board is laid
  * out on disk: where things live (paths), how a document is encoded
  * (frontmatter, document), the work log beside it (comments), the actions
- * beside it and their run log (actions), the activity
+ * beside it and their run log (actions), the completion conditions beside it
+ * (conditions), the activity
  * section inside a document's body (activity), the id counters (state),
  * per-checkout settings (local), saved views (views), the markdown documents
  * of the board library (library), the context templates a brief is rendered
@@ -21,6 +22,7 @@ export * from './activity.js';
 export * from './atomic.js';
 export * from './central.js';
 export * from './comments.js';
+export * from './conditions.js';
 export * from './document.js';
 export * from './frontmatter.js';
 export * from './git.js';

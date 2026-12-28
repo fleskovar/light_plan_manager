@@ -372,6 +372,26 @@ Load `lpm-actions` before you add, change, run or reset an action. It holds the
 full reference: the definition, the attribute and date tests, the run state,
 the CLI flags, every MCP tool, the web app and recipes.
 
+## Conditions: what must be true before an issue closes
+
+A **condition** is a check on files, commands or numbers, in `_conditions.md` of
+the issue. `finish_task` and `lpm task done` run the conditions and close the
+issue only when all of them pass.
+
+```
+save_condition { issue: "LP-12", id: "guide", kind: "files", changed: ["docs/guide.md"] }
+save_condition { issue: "LP-12", id: "tests", kind: "command", run: "npm test" }
+check_conditions { id: "LP-12" }     # runs them, and closes nothing
+```
+
+- **Write them before the start.** The tools refuse a change after `start_task`.
+- **A command needs a person.** The issue cannot start until a person runs
+  `lpm conditions approve <id>`.
+- **"Unverified" means open.** An issue that says it is done, but did not pass its
+  conditions, blocks its dependents. `lpm check --fix` runs them.
+
+`docs/conditions.md` of light-plan is the full reference.
+
 ## The web app, in one paragraph
 
 `lpm ui` serves a local editor: a dependency canvas, a drawer (table, periods,

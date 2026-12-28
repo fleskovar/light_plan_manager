@@ -169,6 +169,7 @@ At the root of a brief:
 | `period` | the period it is scheduled in, or nothing |
 | `assignee` | the person or pool it is assigned to, or nothing |
 | `comments` | its work log, oldest first |
+| `conditions` | what must pass before it closes: a list of `id`, `title`, `kind`, `requires` and `approved` ([conditions.md](conditions.md)). `lpm` adds a section about them to a brief whose layout does not use this value |
 | `stage` | `review` in a review brief, else `work` (see [Review layouts](#review-layouts)) |
 | `board` | `.name`, `.key_prefix`, `.statuses` |
 | `today` | `YYYY-MM-DD` |

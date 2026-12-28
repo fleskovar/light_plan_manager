@@ -15,7 +15,9 @@ import {
   subtreeOf,
   turnRemoteOn,
   turnRemotesOff,
+  verifyClosed,
 } from '../../core/index.js';
+import { announceCheck, printVerified } from '../conditions.js';
 import {
   addRemote,
   allConnectionFlags,
@@ -1465,6 +1467,7 @@ function syncCommand(args: string[], direction: SyncDirection): number {
           ...(interactive && !yes ? { confirm: confirmFirstWrite } : {}),
         });
         renderSyncResult(name, result);
+        await checkPulled(fresh.paths, result);
         if (pullIds !== undefined && (result.pullResult?.failures.length ?? 0) > 0) {
           out(
             dim(
@@ -1492,6 +1495,24 @@ function syncCommand(args: string[], direction: SyncDirection): number {
   });
 
   return 0;
+}
+
+/**
+ * Run the conditions of the issues that this pull closed, and print the result.
+ * A failure does not reopen the issue: the code of the person who closed it may
+ * not be in this checkout yet. `lpm check --fix` reopens it.
+ */
+async function checkPulled(paths: BoardPaths, result: RunSyncResult): Promise<void> {
+  const pulled = result.pullResult?.applied ?? [];
+  if (result.dryRun || !pulled.length) return;
+  const results = await verifyClosed(loadBoard(paths), pulled, { revert: false, onStart: announceCheck });
+  if (!results.length) return;
+  out();
+  printVerified(results);
+  if (results.some((entry) => entry.outcome === 'unverified')) {
+    out();
+    out(dim('Get the code of these issues, then run `lpm check --fix`. It reopens an issue that still fails.'));
+  }
 }
 
 /** One push op's progress line, streamed as the executor walks the plan. */

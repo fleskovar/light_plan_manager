@@ -1,4 +1,6 @@
 import {
+  isGatedParent,
+  isUnverifiedIssue,
   owningSquad,
   plansWithPeriods,
   queueExclusionOf,
@@ -232,12 +234,17 @@ export function buildQueue(
   // numbered cards stay the lines that `lpm queue simulate` prints.
   // @see docs/reviews.md
   const pendingReviews = new Map<string, IssueDto[]>();
+  const issueOf = (id: string): IssueDto | undefined => {
+    const node = nodes[id];
+    return node?.kind === 'issue' ? node : undefined;
+  };
   if (sequence) {
     for (const issue of nodesOfKind(nodes, 'issue')) {
-      if (!sequence.has(issue.id) || config.types[issue.type]?.gated !== true) continue;
+      if (!sequence.has(issue.id) || !isGatedParent(config, issue, issueOf)) continue;
       if (isTerminal(config, issue)) continue;
       const open = childrenOf(nodes, issue.id, index).filter(
-        (child): child is IssueDto => child.kind === 'issue' && !isTerminal(config, child),
+        (child): child is IssueDto =>
+          child.kind === 'issue' && (!isTerminal(config, child) || isUnverifiedIssue(config, child)),
       );
       if (open.length) pendingReviews.set(issue.id, open);
     }

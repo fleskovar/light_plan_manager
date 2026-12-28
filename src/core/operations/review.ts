@@ -1,5 +1,6 @@
 import type { LoadedBoard } from '../board/load.js';
-import { isGatedType, isTerminalStatus } from '../config/lookup.js';
+import { isGatedIssue, isUnverified } from '../board/conditions.js';
+import { isTerminalStatus } from '../config/lookup.js';
 import { BoardError } from '../errors.js';
 import type { Issue } from '../model/types.js';
 
@@ -15,9 +16,9 @@ import type { Issue } from '../model/types.js';
  * @see docs/reviews.md
  */
 export function assertReviewClosable(board: LoadedBoard, issue: Issue): void {
-  if (!isGatedType(board.config, issue.type)) return;
+  if (!isGatedIssue(board, issue.id)) return;
   const open = board.issues.filter(
-    (child) => child.parentId === issue.id && !isTerminalStatus(board.config, child.status),
+    (child) => child.parentId === issue.id && (!isTerminalStatus(board.config, child.status) || isUnverified(board, child)),
   );
   if (!open.length) return;
   throw new BoardError(

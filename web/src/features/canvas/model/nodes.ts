@@ -1,5 +1,5 @@
 import type { ConfigDto, IssueDto, NodeDto, SyncBadge, TypeDisplay } from '$shared';
-import { isDerivedFlag, plansWithPeriods } from '$shared';
+import { isDerivedFlag, isUnverifiedIssue, plansWithPeriods } from '$shared';
 import type { Placement } from '$lib/board/periods.js';
 import { currentPeriodIds, placementOf, todayIso } from '$lib/board/periods.js';
 import type { StatusTone } from '$lib/board/selectors.js';
@@ -47,6 +47,8 @@ export interface CanvasNodeData extends Record<string, unknown> {
    * hide the fact that a story inside it is stuck.
    */
   flaggedInside: number;
+  /** The issue says that it is finished, but its conditions did not pass. @see docs/conditions.md */
+  unverified?: boolean;
   /**
    * The period chain this issue is scheduled in, and whether that period is
    * running today. Null when nothing schedules it.
@@ -207,6 +209,7 @@ export function buildNodes(input: GraphInput, tree: VisibleTree): CanvasNode[] {
         effort: effortOf(input.config, node),
         flag: node.kind === 'issue' ? node.flag : null,
         flaggedInside: countFlaggedInside(input, tree, id),
+        ...(node.kind === 'issue' && isUnverifiedIssue(input.config, node) ? { unverified: true } : {}),
         schedule: scheduled ? placementOf(input.nodes, node, current) : null,
         templateRoot: node.kind === 'template' && node.root,
         templateDescription: node.kind === 'template' ? node.description : '',

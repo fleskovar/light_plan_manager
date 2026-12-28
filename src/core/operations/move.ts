@@ -9,6 +9,7 @@ import type { AppliedFlagRollup, AppliedRollup } from './rollup.js';
 import { propagateFlag, propagateMove } from './rollup.js';
 import {
   boardWrite,
+  forgetRecord,
   relocateFolder,
   requirePeriod,
   requireResource,
@@ -32,6 +33,13 @@ export interface MoveInput {
    * @see src/shared/rollup.ts
    */
   rollUp?: boolean;
+  /**
+   * The conditions of the issue passed or were overridden, and its record is
+   * written. Only `attemptCompletion` sets it. Without it, a new status
+   * deletes the record, so an issue that arrives in the end state on any other
+   * path is unverified. @see docs/conditions.md
+   */
+  verified?: boolean;
   /** New parent id, or `null` for the top level. Omit to keep the parent. */
   parentId?: string | null;
   /** Issues only: period id, or `null` to unschedule. Omit to keep it. */
@@ -122,6 +130,7 @@ function moveUnderLock(board: LoadedBoard, target: AnyNode, input: MoveInput): M
     movedTo = relocateFolder(board, node, parent);
   }
 
+  if (statusChanged && node.kind === 'issue' && !input.verified) forgetRecord(board, node);
   node.updated = nowIso();
   writeDocument(board, node);
   writeBoardIndex(board, { node, ...(movedTo ? { from: target.dir } : {}) });

@@ -130,6 +130,12 @@
           ⚑{data.flaggedInside}
         </span>
       {/if}
+      {#if data.unverified}
+        <!-- The status and the conditions disagree. The issue counts as open. -->
+        <span class="unverified" title="Its conditions did not pass yet, so it counts as open">
+          unverified
+        </span>
+      {/if}
       {#if mark}
         <!-- The issue holds actions. The tone is the state that needs attention first. -->
         <span class="action-mark act-{mark.tone}" title={mark.title} aria-label={mark.title}>
@@ -461,6 +467,16 @@
 
   .act-failed {
     --act: var(--danger);
+  }
+
+  .unverified {
+    flex: none;
+    padding: 0 0.35rem;
+    border: 1px solid var(--warn);
+    border-radius: 999px;
+    color: var(--warn);
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .flag.inside {

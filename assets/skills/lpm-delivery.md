@@ -239,6 +239,22 @@ finish_task { id: "LP-42", comment: "<the handover note>" }
 `finish_task` takes the comment in the same call, so the note and the status
 change land together.
 
+**The conditions decide.** An issue can have completion conditions: files that
+must change, commands that must pass, numbers that must grow. The brief lists
+them. `finish_task` runs them and closes the issue only when all of them pass.
+
+- Run `check_conditions { id }` during the work.
+- `complete: false` means that nothing changed. Read `reason` and `output` of each
+  condition, do the work that is left, then call `finish_task` again.
+- `running: true` means that the check needs more time. Call the same tool again.
+- `approval` means that a person must approve the command. Ask for
+  `lpm conditions approve <id>`.
+- If a condition is wrong or cannot pass, flag the issue with `reason: "help"`.
+  Do not edit the condition, and do not write a test or a file only to pass it.
+
+After `start_task` replies `running: true`, change no file until a second call
+returns. The tool still measures the start of the work.
+
 **Read the reply for actions.** A status change can fire the actions of other
 issues. When a reply says "This change fired auto actions" and carries a
 prompt, do what the prompt says and comment on the issue that holds the action.
@@ -400,6 +416,7 @@ say so in a comment.
 - Never leave a ticket in progress with no comment. A silent in-progress issue is
   the worst state on the board: it looks claimed and teaches nobody anything.
 - Never leave a ticket **stuck** without flagging it. Same failure, louder.
+- Never edit `_conditions.md`, and never weaken a test to pass a condition.
 - Never clear your own flag to get past it — that is the plan owner's call.
 - Never guess a path into `relatedFiles`. Add the ones you actually opened; a
   wrong one costs the next reader more than a missing one.

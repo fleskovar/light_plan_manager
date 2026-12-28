@@ -5,6 +5,7 @@ import type { BoardConfig, NodeKind, Problem, TypeDef } from '../../model/types.
 import { reservedFieldsFor } from '../../model/types.js';
 import type { DocStamp } from '../../storage/atomic.js';
 import { stampOf } from '../../storage/atomic.js';
+import { CONDITIONS_FILE } from '../../storage/conditions.js';
 import { parseFrontmatter } from '../../storage/frontmatter.js';
 import type { BoardPaths } from '../../storage/paths.js';
 import { collectionDir, displayPath, documentFileName } from '../../storage/paths.js';
@@ -55,6 +56,8 @@ export interface LoadContext {
    * @see src/core/operations/shared.ts `requireUnchanged`
    */
   stamps: Map<string, DocStamp>;
+  /** The document folders that hold a `_conditions.md`. The scan lists each folder anyway. */
+  conditionDirs: Set<string>;
   cache?: DocumentCache;
 }
 
@@ -77,6 +80,8 @@ export function scanDir(
     });
     return;
   }
+
+  if (entries.some((entry) => entry.name === CONDITIONS_FILE)) ctx.conditionDirs.add(dir);
 
   const folders = entries
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))

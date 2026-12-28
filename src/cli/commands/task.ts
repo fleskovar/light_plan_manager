@@ -1,7 +1,9 @@
 import { parseArgs } from 'node:util';
 import type {
+  ClaimResult,
   Issue,
   LoadedBoard,
+  MoveResult,
   ResolvedScope,
   Resource,
   TaskCandidate,
@@ -10,6 +12,7 @@ import type {
 import {
   BoardError,
   assertReviewClosable,
+  attemptCompletion,
   blockedTasks,
   claimIssue,
   currentScope,
@@ -17,13 +20,17 @@ import {
   describeScope,
   findIssue,
   flagLabel,
+  hasConditions,
   isParked,
   moveNode,
+  needsConditionStart,
   nextTasks,
   previousTasks,
   requireCurrentUser,
+  startWork,
   terminalStatusId,
 } from '../../core/index.js';
+import { announceCheck, approvalHint, checkHint, finishLater, printReport, printStart, workspaceOf } from '../conditions.js';
 import { requireBoard } from '../context.js';
 import { bold, cyan, dim, green, out, pad, printRollups, red, yellow } from '../ui.js';
 
@@ -41,11 +48,19 @@ review when every issue inside it is finished. \`lpm task next\` marks it
 "review". \`lpm task done\` approves it, and refuses while an issue inside it is
 open.
 
+An issue can have conditions (\`lpm conditions\`). "Start" then records the state
+of the project, and "done" runs the conditions. When one does not pass, "done"
+prints a report, leaves the issue open and exits with 1.
+
 Options
       --limit <n>       How many to list (next, prev; default 3)
       --unassigned      Also consider work nobody is assigned to (next, start)
       --parked          Also consider periods somebody switched off (next, start)
       --force           Claim an issue even if it belongs to someone else (start)
+      --workspace <dir> The folder where the conditions run (start, done)
+      --override <id>   Close although this condition does not pass (done,
+                        repeatable). Needs --comment
+      --comment <text>  Why you override (done)
 
 "Next" lists work units assigned to you, or parked in a pool you cover, that
 nothing is blocking. A work unit is an issue with nothing nested inside it, or
@@ -267,18 +282,38 @@ function runStart(
   // the lock and refuses if somebody took this between the list above and now.
   // On a shared checkout that is a real race, and losing it silently is how two
   // people do the same job. @see src/core/operations/claim.ts
-  const result = claimIssue(board, issue, { assignee: me.id, force: values.force });
+  const claim = { assignee: me.id, force: values.force };
+  if (needsConditionStart(board, issue)) {
+    const workspace = workspaceOf(board, values.workspace);
+    return finishLater(
+      startWork(board, issue, claim, { workspace, onStart: announceCheck }).then((result) => {
+        printClaim(issue, me, result);
+        printStart(result);
+        if (result.problems.length) process.exitCode = 1;
+        printBriefHint(issue);
+        if (hasConditions(board, issue.id)) out(checkHint(issue.id));
+      }),
+    );
+  }
+  printClaim(issue, me, claimIssue(board, issue, claim));
+  printBriefHint(issue);
+  return 0;
+}
+
+function printClaim(issue: Issue, me: Resource, result: ClaimResult): void {
   out(`${green('Started')} ${bold(result.issue.id)}  ${result.issue.title}`);
   if (result.takenFrom) out(`  ${yellow(`taken from ${result.takenFrom}`)}`);
   if (result.assigneeChanged) out(`  assignee  ${issue.assignee ?? 'none'} ${dim('->')} ${me.id}`);
   if (result.statusChanged) out(`  status    ${issue.status} ${dim('->')} ${result.issue.status}`);
   if (result.alreadyHeld) out(dim('  already yours and in progress'));
-  out();
-  out(`${dim('What you need to know to do it:')} ${cyan(`lpm instructions ${issue.id}`)}`);
-  return 0;
 }
 
-function runDone(board: LoadedBoard, me: Resource, id: string | undefined): number {
+function printBriefHint(issue: Issue): void {
+  out();
+  out(`${dim('What you need to know to do it:')} ${cyan(`lpm instructions ${issue.id}`)}`);
+}
+
+function runDone(board: LoadedBoard, me: Resource, id: string | undefined, values: Values): number {
   let issue = id ? findIssue(board, id) : null;
   if (id && !issue) throw new BoardError(`No issue with id "${id}"`);
 
@@ -300,8 +335,41 @@ function runDone(board: LoadedBoard, me: Resource, id: string | undefined): numb
     ]);
   }
 
+  if (values.comment !== undefined && !values.override?.length) {
+    throw new BoardError('--comment says why you override a condition, and it needs --override', [
+      'To add a comment to the issue, use `lpm comment`.',
+    ]);
+  }
+  if (hasConditions(board, issue.id)) return finishWithConditions(board, issue, status, values);
+  if (values.override?.length) throw new BoardError(`${issue.id} has no conditions to override`);
   assertReviewClosable(board, issue);
-  const result = moveNode(board, issue, { status });
+  printDone(issue, status, moveNode(board, issue, { status }));
+  return 0;
+}
+
+/** Run the conditions, and close the issue only when all of them pass or a person overrides the rest. */
+function finishWithConditions(board: LoadedBoard, issue: Issue, status: string, values: Values): number {
+  const workspace = workspaceOf(board, values.workspace);
+  return finishLater(
+    attemptCompletion(board, issue, {
+      workspace,
+      override: values.override,
+      comment: values.comment,
+      onStart: announceCheck,
+    }).then(({ report, move }) => {
+      printReport(report);
+      out();
+      if (move) {
+        printDone(issue, status, move);
+        return;
+      }
+      process.exitCode = 1;
+      out(approvalHint(report) ?? `Do the work that is left, then run \`lpm task done ${issue.id}\` again.`);
+    }),
+  );
+}
+
+function printDone(issue: Issue, status: string, result: MoveResult): void {
   out(`${green('Done')} ${bold(issue.id)}  ${issue.title}`);
   if (result.statusChanged) out(`  status    ${issue.status} ${dim('->')} ${status}`);
   else out(dim('  already there'));
@@ -310,7 +378,6 @@ function runDone(board: LoadedBoard, me: Resource, id: string | undefined): numb
   }
   // Closing the last issue in a feature closes the feature, and so on upward.
   printRollups(result.rollups);
-  return 0;
 }
 
 interface Values {
@@ -318,6 +385,9 @@ interface Values {
   unassigned?: boolean;
   parked?: boolean;
   force?: boolean;
+  workspace?: string;
+  override?: string[];
+  comment?: string;
 }
 
 export function run(args: string[]): number {
@@ -329,6 +399,9 @@ export function run(args: string[]): number {
       unassigned: { type: 'boolean' },
       parked: { type: 'boolean' },
       force: { type: 'boolean' },
+      workspace: { type: 'string' },
+      override: { type: 'string', multiple: true },
+      comment: { type: 'string' },
     },
   });
 
@@ -353,7 +426,7 @@ export function run(args: string[]): number {
     case 'start':
       return runStart(board, me, positionals[1], values, scope);
     case 'done':
-      return runDone(board, me, positionals[1]);
+      return runDone(board, me, positionals[1], values);
     default:
       throw new BoardError(`Unknown subcommand "${sub}"`, [
         'Expected one of: next, current, prev, start, done.',

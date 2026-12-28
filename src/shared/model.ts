@@ -12,6 +12,7 @@
  */
 
 import type { ActionBadgeDto, ActionTriggerRefDto } from './actions.js';
+import type { IssueConditionsDto } from './conditions.js';
 import { DERIVED_FLAG } from './flag-rollup.js';
 import type { QueueScopeLists } from './queue-scope.js';
 import type { ParamDefs } from './template-params.js';
@@ -189,6 +190,11 @@ export interface IssueDto extends NodeDtoBase {
   actions: ActionBadgeDto[];
   /** The actions of other issues whose trigger reads this issue. */
   actionTriggers: ActionTriggerRefDto[];
+  /**
+   * The completion conditions of this issue. Absent when it has none, and in a
+   * board file that an older version exported. @see src/shared/condition-gate.ts
+   */
+  conditions?: IssueConditionsDto;
 }
 
 /**

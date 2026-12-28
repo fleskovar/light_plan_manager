@@ -4,7 +4,8 @@
  * them (move), picking work up (claim), recording dependencies and coverage
  * (link), saying that work has stopped and why (flag), writing down how the work
  * went (comment), holding and firing the actions of an issue (actions,
- * action-runner), deleting them (remove), carrying a status up to the containers
+ * action-runner), checking what must be true before an issue closes
+ * (conditions), deleting them (remove), carrying a status up to the containers
  * above it (rollup), and remembering who is at the keyboard (user) and which
  * profile they run under (profile). `planning` switches the board between
  * planning with its periods and working as one queue — a config edit, never a
@@ -48,6 +49,7 @@ export * from './board-template.js';
 export * from './central-store.js';
 export * from './claim.js';
 export * from './comment.js';
+export * from './conditions.js';
 export * from './config-edit.js';
 export * from './create.js';
 export * from './experimental.js';
@@ -69,6 +71,7 @@ export * from './remove.js';
 export * from './review.js';
 export * from './retype.js';
 export * from './rollup.js';
+export * from './run-command.js';
 export * from './update.js';
 export * from './user.js';
 export * from './worktree.js';

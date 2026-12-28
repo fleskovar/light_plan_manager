@@ -106,6 +106,42 @@ describe('applyStatusRollup with a review gate', () => {
   });
 });
 
+describe('applyStatusRollup with completion conditions', () => {
+  const conditions = (verified: boolean) => ({ conditions: { count: 1, verified } });
+  const family = (story: object, feature: object = {}) =>
+    board(
+      issue('F', 'feature', null, { status: 'in_progress', ...feature }),
+      issue('S1', 'user_story', 'F', { status: 'done', ...story }),
+    );
+
+  it('keeps the parent open until the conditions of the last story pass', () => {
+    const open = family(conditions(false));
+    expect(applyStatusRollup(open, 'S1', gatedConfig())).toEqual([]);
+    expect(statusOf(open, 'F')).toBe('in_progress');
+    const passed = family(conditions(true));
+    expect(applyStatusRollup(passed, 'S1', gatedConfig())).toEqual(['F']);
+    expect(statusOf(passed, 'F')).toBe('done');
+  });
+
+  it('sends a parent with conditions to review, although its type has no gate', () => {
+    const nodes = family({}, conditions(false));
+    expect(applyStatusRollup(nodes, 'S1', gatedConfig())).toEqual(['F']);
+    expect(statusOf(nodes, 'F')).toBe('to_review');
+  });
+
+  it('asks for the conditions again when an edit changes the status', () => {
+    const nodes = family(conditions(true));
+    const edit = (status: string) =>
+      applyChange(nodes, { kind: 'update', id: 'S1', nodeKind: 'issue', patch: { status } }, gatedConfig());
+    edit('done');
+    expect(nodes.S1).toMatchObject({ conditions: { verified: true } });
+    edit('in_progress');
+    edit('done');
+    expect(nodes.S1).toMatchObject({ status: 'done', conditions: { verified: false } });
+    expect(statusOf(nodes, 'F')).toBe('in_progress');
+  });
+});
+
 describe('applyChange', () => {
   it('rolls the status up as an edit is queued', () => {
     const nodes = sampleBoard();

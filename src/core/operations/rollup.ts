@@ -1,6 +1,7 @@
 import type { LoadedBoard } from '../board/load.js';
 import type { IssueFlagRollup } from '../board/flag-rollup.js';
 import { flagRollupsFor } from '../board/flag-rollup.js';
+import { hasConditions } from '../board/conditions.js';
 import type { IssueRollup } from '../board/rollup.js';
 import { rollupsFor, rollupsForMove } from '../board/rollup.js';
 import { isReviewStatus, isTerminalStatus } from '../config/lookup.js';
@@ -9,7 +10,7 @@ import { flagLabel } from '../model/types.js';
 import { appendActivityEntry } from '../storage/activity.js';
 import { nowIso } from '../storage/document.js';
 import { gitIdentity } from '../storage/git.js';
-import { setFlag, writeDocument } from './shared.js';
+import { forgetRecord, setFlag, writeDocument } from './shared.js';
 
 /**
  * Writing the status a container derives from the work inside it.
@@ -40,7 +41,12 @@ function note(rollup: IssueRollup, board: LoadedBoard): { heading: string; text:
     return { heading, text: 'Every issue inside it is finished.' };
   }
   if (isReviewStatus(config, rollup.to)) {
-    return { heading, text: 'Every issue inside it is finished. It waits for review.' };
+    return {
+      heading,
+      text: hasConditions(board, rollup.issue.id)
+        ? 'Every issue inside it is finished. Its conditions must pass before it closes.'
+        : 'Every issue inside it is finished. It waits for review.',
+    };
   }
   if (isReviewStatus(config, rollup.from)) {
     return { heading, text: 'New work was added to it during review.' };
@@ -81,6 +87,7 @@ export function writeRollups(board: LoadedBoard, rollups: IssueRollup[]): Applie
       setFlag(issue, null, { at, author: author(), heading: 'flag cleared — work finished' });
     }
 
+    forgetRecord(board, issue);
     writeDocument(board, issue);
     applied.push({ issue, from: rollup.from, to: rollup.to, flagCleared });
   }

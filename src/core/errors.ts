@@ -30,3 +30,16 @@ export class ConflictError extends BoardError {
     this.name = 'ConflictError';
   }
 }
+
+/**
+ * An issue whose completion conditions cannot run on this computer: nobody
+ * approved a command, or a definition has a mistake. `startWork` throws it
+ * before the claim. `lpm queue agent` then flags the issue and takes the next
+ * one, because the same issue would fail in the same way again.
+ */
+export class ConditionsNotReadyError extends BoardError {
+  constructor(message: string, details: string[] = []) {
+    super(message, details);
+    this.name = 'ConditionsNotReadyError';
+  }
+}

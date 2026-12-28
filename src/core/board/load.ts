@@ -31,6 +31,8 @@ import {
   readString,
   readTextList,
 } from './load/fields.js';
+import type { ConditionState } from './conditions.js';
+import { readConditionStates } from './conditions.js';
 import type { LoadContext } from './load/scan.js';
 import { specFor } from './load/scan.js';
 import { buildTree, indexById, loadCollection } from './load/tree.js';
@@ -101,6 +103,11 @@ export interface LoadedBoard {
    */
   stamps: Map<string, DocStamp>;
   /**
+   * Issue id -> the state of its `_conditions.md`. An issue without conditions
+   * has no entry. Read it through `board/conditions.ts`.
+   */
+  conditions: Map<string, ConditionState>;
+  /**
    * The parse cache this board was loaded with, when it had one, so an
    * operation that has to re-read under the lock can do it cheaply.
    */
@@ -115,6 +122,7 @@ export function buildBoard(paths: BoardPaths, config: BoardConfig, options?: { c
     derived: new Map(),
     extras: new Map(),
     stamps: new Map(),
+    conditionDirs: new Set(),
     cache: options?.cache,
   };
 
@@ -258,6 +266,7 @@ export function buildBoard(paths: BoardPaths, config: BoardConfig, options?: { c
     extras: ctx.extras,
     problems: ctx.problems,
     stamps: ctx.stamps,
+    conditions: readConditionStates(issues, ctx),
     cache: options?.cache,
   };
 }

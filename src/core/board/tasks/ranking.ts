@@ -7,7 +7,6 @@ import {
   prefixFor,
   queueExcludedOf,
   queueIncludedOf,
-  isGatedType,
 } from '../../config/lookup.js';
 import type { Issue, Period, Resource } from '../../model/types.js';
 import { numberOf } from '../../storage/state.js';
@@ -18,6 +17,7 @@ import { progressComparator } from '../../../shared/cohesion.js';
 import { queueExclusionOf } from '../../../shared/queue-scope.js';
 import { routeWork } from '../../../shared/routing.js';
 import type { LoadedBoard } from '../load.js';
+import { isGatedIssue, isUnverified } from '../conditions.js';
 import { isGenericResource, periodOf, periodStance, reviewUnits, workUnits } from '../query.js';
 import type { ResolvedScope } from '../scope.js';
 import { inScope } from '../scope.js';
@@ -142,13 +142,10 @@ export function blockingLookupFor(board: LoadedBoard): BlockingLookup {
     childIdsOf: (id) => children.get(id) ?? [],
     isTerminal: (id) => {
       const issue = board.byId.get(id);
-      return issue ? isTerminalStatus(board.config, issue.status) : false;
+      return issue ? isTerminalStatus(board.config, issue.status) && !isUnverified(board, issue) : false;
     },
     isWorkUnit: (id) => units.has(id),
-    isGated: (id) => {
-      const issue = board.byId.get(id);
-      return issue ? isGatedType(board.config, issue.type) : false;
-    },
+    isGated: (id) => isGatedIssue(board, id),
   };
 }
 

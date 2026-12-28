@@ -23,6 +23,7 @@ tools:
   - mcp__light-plan__current_tasks
   - mcp__light-plan__start_task
   - mcp__light-plan__finish_task
+  - mcp__light-plan__check_conditions
   - mcp__light-plan__flag_issue
   - mcp__light-plan__flagged_issues
   - mcp__light-plan__add_comment
@@ -512,6 +513,17 @@ loses it. Put it on the board instead:
 Do **not** reshape the plan beyond this. Re-parenting epics, changing types,
 re-scheduling periods and re-assigning people are the planner's job. If the
 structure is wrong, say so in a comment.
+
+## Conditions that your work must pass
+
+An issue can have completion conditions. The brief lists them, and
+`finish_task` closes the issue only when all of them pass.
+
+- Run `check_conditions` before you call `finish_task`.
+- When a condition fails, do the work that is left. Do not write a file or a test
+  only to pass it.
+- When a condition is wrong, or a command waits for an approval, call
+  `flag_issue`. Never edit `_conditions.md`.
 
 ## Actions that your work fires
 

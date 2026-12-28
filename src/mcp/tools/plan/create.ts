@@ -1,9 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { BoardError, findNode, moveNode, updateNode } from '../../../core/index.js';
+import { BoardError, findNode, isUnverified, moveNode, updateNode, verifyClosed } from '../../../core/index.js';
 import type { NodeKind } from '../../../shared/index.js';
+import { runningReply } from '../../condition-jobs.js';
 import type { BoardContext } from '../../context.js';
 import { guard, json } from '../../reply.js';
+import { verifyReply } from '../conditions.js';
 
 /** Shared by create_document and update_document. */
 const attributes = z
@@ -122,11 +124,26 @@ export function registerCreateTools(server: McpServer, context: BoardContext): v
         attributes,
       },
     },
-    guard((args) => {
+    guard(async (args) => {
       context.assertWritable();
       const board = context.board();
       const node = findNode(board, args.id);
       if (!node) throw new BoardError(`No document with id "${args.id}"`);
+
+      // A status that closes an issue with conditions runs them. The second call
+      // of a slow check joins it, and must not write the status again.
+      const key = `update:${node.id}`;
+      const verify = async (): Promise<Record<string, unknown> | null> => {
+        const waited = await context.conditionJobs.run(key, () =>
+          verifyClosed(context.board(), [node.id], { revert: true, by: context.authorName(board) }),
+        );
+        if (!waited.done) return runningReply(node.id, 'Call `update_document` again with the same status.');
+        const [result] = waited.value;
+        return result ? verifyReply(result) : null;
+      };
+      if (args.status !== undefined && context.conditionJobs.has(key)) {
+        return json({ updated: node.id, title: node.title, rolledUp: [], conditions: await verify() });
+      }
 
       // Where a document sits is `move`; what it holds is `update`. Doing both
       // needs the second to run against the board the first left behind.
@@ -153,7 +170,11 @@ export function registerCreateTools(server: McpServer, context: BoardContext): v
         active: args.active,
         capacity: args.capacity,
       });
-      return json({ updated: result.node.id, title: result.node.title, rolledUp });
+      const after = context.board();
+      const issue = after.byId.get(result.node.id);
+      const conditions =
+        args.status !== undefined && issue && isUnverified(after, issue) ? { conditions: await verify() } : {};
+      return json({ updated: result.node.id, title: result.node.title, rolledUp, ...conditions });
     }),
   );
 }

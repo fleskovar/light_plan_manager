@@ -6,11 +6,13 @@
  * (simulate.ts), asking which containers are out of step with the work inside
  * them (rollup.ts) and which ones the dependencies inside them put in order
  * (dependency-rollup.ts), and which actions an issue holds and which of them
- * are due (actions.ts). Loading is deliberately forgiving — it synthesizes
+ * are due (actions.ts), and which issues have completion conditions
+ * (conditions.ts). Loading is deliberately forgiving — it synthesizes
  * missing fields so a half-written board still loads, and records what it
  * synthesized for `check` to report and `fix` to persist.
  */
 export * from './actions.js';
+export * from './conditions.js';
 export * from './dependency-rollup.js';
 export * from './load.js';
 export * from './query.js';

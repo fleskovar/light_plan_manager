@@ -189,6 +189,23 @@ Rules for the acceptance criteria:
   permission, a service that is unavailable.
 - Write 3 to 7 criteria. If a story needs more than 7, split it.
 
+**Conditions.** A criterion that a file, a command or a number can prove also
+becomes a completion condition. `lpm` then refuses to close the issue until it
+passes. Add it with `save_condition` before the work starts:
+
+| The criterion | The condition |
+| --- | --- |
+| The user guide describes the option | `{ kind: "files", changed: ["docs/guide.md"] }` |
+| The generated code stays the same | `{ kind: "files", unchanged: ["src/generated/**"] }` |
+| All tests pass | `{ kind: "command", run: "npm test" }` |
+| The story adds 3 tests | `{ use: "test-count", increases_by: 3 }`, when the board defines `test-count` |
+
+- Write a condition only for a result that the story really needs. A wrong
+  condition stops correct work.
+- Do not write a condition for a quality that a person must judge.
+- A person must approve each new command with `lpm conditions approve <id>`. The
+  issue cannot start until then, so name the commands in your summary.
+
 **Frequent defects.**
 
 - The role is "developer" or "user". Name the person who gets the benefit. For

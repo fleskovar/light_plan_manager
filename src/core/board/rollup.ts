@@ -1,4 +1,5 @@
-import { isGatedType, statusRulesFor } from '../config/lookup.js';
+import { hasConditions, isGatedIssue, isUnverifiedIn } from './conditions.js';
+import { statusRulesFor } from '../config/lookup.js';
 import type { Issue } from '../model/types.js';
 import type { RollupLookup, StatusRollup } from '../../shared/rollup.js';
 import { rollupsAcross, rollupsFrom, rollupsUpward } from '../../shared/rollup.js';
@@ -56,10 +57,9 @@ function rollupLookupFor(
     parentOf,
     childIdsOf: (id) => children.get(id) ?? [],
     statusOf: (id) => status.get(id) ?? board.byId.get(id)?.status ?? '',
-    isGated: (id) => {
-      const type = board.byId.get(id)?.type;
-      return type !== undefined && isGatedType(board.config, type);
-    },
+    isGated: (id) => isGatedIssue(board, id),
+    hasConditions: (id) => hasConditions(board, id),
+    isUnverified: (id) => isUnverifiedIn(board, id, status.get(id) ?? board.byId.get(id)?.status ?? ''),
   };
 }
 

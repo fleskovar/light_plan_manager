@@ -3,6 +3,7 @@ import type { Problem } from '../model/types.js';
 import {
   checkCentralProject,
   checkCollection,
+  checkCompletionConditions,
   checkCounters,
   checkDependencies,
   checkGitignore,
@@ -36,6 +37,7 @@ export function checkBoard(board: LoadedBoard): Problem[] {
   checkLibrary(board, problems);
   checkQuestions(board, problems);
   checkActions(board, problems);
+  checkCompletionConditions(board, problems);
   checkRollup(board, problems);
   checkReviews(board, problems);
   checkFlagRollup(board, problems);

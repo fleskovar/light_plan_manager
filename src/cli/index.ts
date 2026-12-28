@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { enableAutoActions, findBoardPaths, recordProjectQuietly } from '../core/index.js';
 import * as actions from './commands/actions.js';
 import { describeAutoRun } from './commands/actions.js';
+import * as conditions from './commands/conditions.js';
 import * as agent from './commands/agent/index.js';
 import * as apm from './commands/apm/index.js';
 import * as check from './commands/check.js';
@@ -65,6 +66,7 @@ const commands: Record<string, Command> = {
   comment,
   flag,
   actions,
+  conditions,
   open,
   me,
   profile,
@@ -127,6 +129,7 @@ const aliases: Record<string, string> = {
   // and would in fact raise one, because the id is the first positional.
   block: 'flag',
   action: 'actions',
+  condition: 'conditions',
 };
 
 const summaries: Record<string, string> = {
@@ -143,6 +146,7 @@ const summaries: Record<string, string> = {
   comment: 'Write down how the work is going, and read what others wrote',
   flag: 'Say that work has stopped and why; clear it when it can resume',
   actions: 'Commands and prompts an issue fires once, when a condition on the board holds',
+  conditions: 'What must be true before an issue closes: files, commands and numbers',
   open: 'Open an issue, period or resource in your editor',
   me: 'Show or set who is using this checkout',
   profile: 'Use a profile: who you are, and which part of the board is yours',

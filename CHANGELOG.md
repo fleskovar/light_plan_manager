@@ -7,6 +7,22 @@ A change marked **Board update** changes a built-in template in `templates/`.
 A board created from an older template gets the change with
 `lpm board update`. See [docs/board-updates.md](docs/board-updates.md).
 
+## Unreleased
+
+- An issue can have completion conditions: files that must change, commands that
+  must pass, and numbers that must grow. `lpm task done`, `finish_task` and
+  `lpm queue agent` close the issue only when all of them pass. See
+  [docs/conditions.md](docs/conditions.md).
+- The command `lpm conditions` adds, lists, approves and checks conditions. The
+  MCP server has `save_condition`, `remove_condition` and `check_conditions`.
+- An issue that closes on another path without its conditions is unverified and
+  counts as open. `lpm check` reports it, and `lpm check --fix` runs the
+  conditions and moves the issue back when one fails.
+- A parent with conditions waits for a review, also when its type has no
+  `rollup: review`.
+- The optional key `conditions` of `.lpm/config.yml` holds conditions that many
+  issues can use.
+
 ## 0.1.15
 
 - apm manages the light-plan package completely. `lpm apm install` runs

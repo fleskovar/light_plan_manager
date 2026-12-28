@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { LoadedBoard } from '../../core/index.js';
-import { BoardError, remoteNames } from '../../core/index.js';
+import { BoardError, remoteNames, unverifiedIssues, verifyClosed } from '../../core/index.js';
 import {
   computeRemoteStatus,
   openRemote,
@@ -12,6 +12,7 @@ import {
 import { remoteStatusExitCode, summarizePushFailures } from '../../shared/index.js';
 import type { BoardContext } from '../context.js';
 import { guard, json } from '../reply.js';
+import { verifyReply } from './conditions.js';
 
 /**
  * The remote tools — what an agent can do with the tracker this board mirrors.
@@ -295,7 +296,22 @@ export function registerRemoteTools(server: McpServer, context: BoardContext): v
         ...(args.limit !== undefined ? { limit: args.limit } : {}),
         ...(args.yes === true ? { yes: true } : {}),
       });
-      return json(args.dryRun ? previewReply(name, result) : syncReply(name, result));
+      if (args.dryRun) return json(previewReply(name, result));
+
+      // The code of a colleague may not be here yet, so a pull never reverts.
+      const pulled = result.pullResult?.applied ?? [];
+      const closed = unverifiedIssues(context.board()).filter((issue) => pulled.includes(issue.id));
+      if (!closed.length) return json(syncReply(name, result));
+      const ids = closed.map((issue) => issue.id);
+      const waited = await context.conditionJobs.run(`pull:${ids.join(',')}`, () =>
+        verifyClosed(context.board(), ids, { revert: false, by: context.authorName(board) }),
+      );
+      return json({
+        ...syncReply(name, result),
+        conditions: waited.done
+          ? waited.value.map(verifyReply)
+          : { running: true, note: `The conditions of ${ids.join(', ')} are still running. \`get_document\` shows the result.` },
+      });
     }),
   );
 }

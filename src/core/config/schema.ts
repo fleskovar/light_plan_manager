@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
 import { z } from 'zod';
+import type { ConditionRecord } from '../../shared/conditions.js';
+import { definitionProblems } from '../../shared/conditions.js';
 import { validateAttributeValue } from '../model/attributes.js';
 import type { AttributeType, BoardConfig, NodeKind } from '../model/types.js';
 import { ATTRIBUTE_TYPES, TEMPLATE_FOLDER_TYPE, reservedFieldsFor } from '../model/types.js';
@@ -174,6 +176,10 @@ const rawConfigSchema = z.object({
   // The ids of the issues that the queue offers although an ancestor is
   // excluded. Absent means an empty list. @see shared/queue-scope.ts
   queue_included: z.array(z.string().min(1)).optional(),
+
+  // Named completion conditions, which an issue takes with `use`.
+  // `definitionProblems` checks each one. @see docs/conditions.md
+  conditions: z.record(z.string(), z.unknown()).optional(),
 
   // The built-in template the board started from, and the light-plan version
   // whose template changes it holds. @see operations/board-update.ts
@@ -581,6 +587,10 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
 
   checkRemotes(raw, errors);
 
+  for (const [name, definition] of Object.entries(raw.conditions ?? {})) {
+    for (const problem of definitionProblems(name, definition)) errors.push(`conditions.${name}: ${problem}`);
+  }
+
   return errors;
 }
 
@@ -633,6 +643,7 @@ export function parseConfigText(text: string): ConfigResult {
       experimental: raw.experimental === true,
       queue_excluded: [...new Set(raw.queue_excluded ?? [])],
       queue_included: [...new Set(raw.queue_included ?? [])],
+      conditions: (raw.conditions ?? {}) as Record<string, ConditionRecord>,
       board_template: raw.board_template ?? null,
     },
     errors: [],

@@ -1,23 +1,30 @@
 import type { BoardPaths, Issue, LoadedBoard, ResolvedScope, TaskOptions } from '../core/index.js';
 import {
   BoardError,
+  ConditionsNotReadyError,
   ConflictError,
   DocumentCache,
   addComment,
-  claimIssue,
+  attemptCompletion,
   currentTasks,
   findIssue,
   flagIssue,
+  formatConditionReport,
+  hasConditions,
   instructionsFor,
   isTerminalStatus,
+  isUnverified,
   loadBoard,
   moveNode,
   nextTasks,
   pullBoard,
   resumableTasks,
   startStatusId,
+  startWork,
   subtreeOf,
   terminalStatusId,
+  unverifiedIssues,
+  verifyClosed,
   workUnits,
 } from '../core/index.js';
 import type { GitDriver } from './git.js';
@@ -89,11 +96,14 @@ export interface LoopDeps {
   emit?: RunEventSink;
 }
 
-/** True when an issue directly inside `issue` is not terminal. */
+/** True when an issue is in an end state and nothing is left to check about it. */
+function isFinished(board: LoadedBoard, issue: Issue): boolean {
+  return isTerminalStatus(board.config, issue.status) && !isUnverified(board, issue);
+}
+
+/** True when an issue directly inside `issue` is not finished. */
 function hasOpenChildren(board: LoadedBoard, issue: Issue): boolean {
-  return board.issues.some(
-    (child) => child.parentId === issue.id && !isTerminalStatus(board.config, child.status),
-  );
+  return board.issues.some((child) => child.parentId === issue.id && !isFinished(board, child));
 }
 
 /** Every work unit under `parentId` is finished — the feature is complete. */
@@ -104,7 +114,7 @@ function parentComplete(board: LoadedBoard, parentId: string): boolean {
   const inside = subtreeOf(board.issues, parent).filter(
     (issue) => issue.id !== parent.id && units.has(issue.id),
   );
-  return inside.length > 0 && inside.every((issue) => isTerminalStatus(board.config, issue.status));
+  return inside.length > 0 && inside.every((issue) => isFinished(board, issue));
 }
 
 /** The commit a finished task should produce, given the mode. */
@@ -137,6 +147,30 @@ function failure(message: string): RunOutcome {
     error: message,
     stats: { model: null, effort: null, tools: [], wallMs: 0, tokens: null, cost: null },
   };
+}
+
+/**
+ * Run the conditions of an issue that the agent reports as finished, and close
+ * it when all of them pass. Returns why it stays open, or null when it closed.
+ */
+async function refusalOf(
+  board: LoadedBoard,
+  issue: Issue,
+  paths: BoardPaths,
+  note: (text: string) => void,
+): Promise<string | null> {
+  try {
+    const { complete, report } = await attemptCompletion(board, issue, {
+      workspace: paths.root,
+      by: AGENT_AUTHOR,
+      onStart: (condition) => note(`running condition ${condition.id}: ${condition.run}`),
+    });
+    return complete ? null : formatConditionReport(report);
+  } catch (error) {
+    // For example a condition that changed during the check, or a parent with new open work.
+    if (error instanceof BoardError) return [error.message, ...error.details].join('\n');
+    throw error;
+  }
 }
 
 export async function runAgentQueue(
@@ -184,9 +218,43 @@ export async function runAgentQueue(
   let held: HeldTask[] = [];
   /** Claims lost in a row to somebody else on this checkout. */
   let lost = 0;
+  /**
+   * Issues whose conditions this run already tried and could not settle,
+   * because a command waits for an approval. Trying them again before each
+   * pick would run their other commands again for the same answer.
+   */
+  const unsettled = new Set<string>();
 
   while (steps.length < options.maxTasks) {
     board = reload();
+    // An issue that somebody closed without a check blocks its dependents. Its
+    // conditions run first, so that the queue below reads a settled board.
+    // @see docs/conditions.md
+    const unverified = options.dryRun
+      ? []
+      : unverifiedIssues(board)
+          .map((issue) => issue.id)
+          .filter((id) => !unsettled.has(id));
+    if (unverified.length) {
+      const results = await verifyClosed(board, unverified, {
+        revert: true,
+        workspace: paths.root,
+        by: AGENT_AUTHOR,
+        onStart: (condition, issue) =>
+          emit({ type: 'note', text: `running condition ${condition.id} of ${issue.id}, which closed without a check` }),
+      });
+      for (const result of results) {
+        if (result.outcome === 'unverified') unsettled.add(result.issue);
+        emit({
+          type: 'note',
+          text:
+            result.outcome === 'verified'
+              ? `${result.issue} passed its conditions`
+              : `${formatConditionReport(result.report, { output: false })}\nThe status of ${result.issue} is ${result.status}.`,
+        });
+      }
+      board = reload();
+    }
     emit({ type: 'phase', phase: 'picking' });
     const ranking: TaskOptions = { focusParent, today: options.today };
     // What this person is already holding comes first. The queue never offers
@@ -242,10 +310,40 @@ export async function runAgentQueue(
     // A review is claimed into the reviewing status, which `claimIssue` picks
     // when no status is given. @see docs/reviews.md
     const review = top.stage === 'review';
+    /** Why the work cannot start, or null. */
+    let notReady: string | null = null;
+    let taken = false;
     try {
-      claimIssue(board, issue, review ? { assignee: resourceId } : { assignee: resourceId, status: startStatus });
+      const claimed = await startWork(
+        board,
+        issue,
+        review ? { assignee: resourceId } : { assignee: resourceId, status: startStatus },
+        { workspace: paths.root, by: AGENT_AUTHOR },
+      );
+      if (claimed.problems.length) notReady = claimed.problems.join('\n\n');
     } catch (error) {
-      if (!(error instanceof ConflictError)) throw error;
+      if (error instanceof ConditionsNotReadyError) notReady = [error.message, ...error.details].join('\n');
+      else if (error instanceof ConflictError) taken = true;
+      else throw error;
+    }
+    if (notReady !== null) {
+      // The agent could never finish this issue, so it does not start. The flag
+      // takes the issue out of the queue until a person answers it.
+      board = reload();
+      flagIssue(board, findIssue(board, issue.id) ?? issue, {
+        reason: 'help',
+        comment: `The work did not start.\n\n${notReady}`,
+        author: AGENT_AUTHOR,
+      });
+      emit({ type: 'task-end', id: issue.id, completed: false, flagReason: 'help', summary: notReady });
+      steps.push({ id: issue.id, title: issue.title, completed: false, flagReason: 'help', committed: null, artifact: null });
+      if (steps.length >= options.maxTasks) {
+        stopped = 'max-tasks';
+        break;
+      }
+      continue;
+    }
+    if (taken) {
       emit({ type: 'note', text: `${issue.id} was taken by somebody else; picking again` });
       lost += 1;
       if (lost > MAX_LOST_RACES) {
@@ -297,10 +395,19 @@ export async function runAgentQueue(
     // already moved the parent back to work. Closing it now would close it
     // over open work, and flagging it would stop a review that did its job.
     const changesRequested = review && hasOpenChildren(board, target);
+    if (outcome.completed && !changesRequested && hasConditions(board, target.id)) {
+      // The report of the agent is not enough: the conditions decide.
+      const refused = await refusalOf(board, target, paths, (text) => emit({ type: 'note', text }));
+      if (refused !== null) {
+        const summary = `${refused}\n\nThe agent reported: ${outcome.summary}`;
+        outcome = { ...outcome, completed: false, reason: 'help', summary };
+      }
+      board = reload();
+    }
     if (changesRequested) {
       emit({ type: 'task-end', id: issue.id, completed: true, summary: `changes requested: ${outcome.summary}` });
     } else if (outcome.completed) {
-      moveNode(board, target, { status: terminalStatus });
+      if (!hasConditions(board, target.id)) moveNode(board, target, { status: terminalStatus });
       emit({ type: 'task-end', id: issue.id, completed: true, summary: outcome.summary });
     } else {
       const reason = outcome.reason ?? 'help';

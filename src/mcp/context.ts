@@ -13,6 +13,7 @@ import {
 import type { BoardView, Plan } from '../shared/index.js';
 import { counterFactory } from '../shared/index.js';
 import { applyChanges, toSnapshot } from '../sync/index.js';
+import { ConditionJobs } from './condition-jobs.js';
 
 /**
  * The board, as one agent session sees it.
@@ -37,12 +38,16 @@ export interface ContextOptions {
   readOnly?: boolean;
   /** Register the remote-sync tool, which writes to a tracker outside the checkout. */
   allowRemote?: boolean;
+  /** How long a tool waits for a condition check, in milliseconds. For tests. */
+  checkWaitMs?: number;
 }
 
 export class BoardContext {
   readonly readOnly: boolean;
   /** Whether the remote-sync tool is registered: it writes to somebody else's tracker. */
   readonly allowRemote: boolean;
+  /** The condition checks of this session that outlive one tool call. */
+  readonly conditionJobs: ConditionJobs;
   /** Who this session acts as: an explicit `--user`, else the profile's. */
   private readonly userRef: string | null;
   /**
@@ -60,6 +65,7 @@ export class BoardContext {
   ) {
     this.readOnly = options.readOnly === true;
     this.allowRemote = options.allowRemote === true;
+    this.conditionJobs = new ConditionJobs(options.checkWaitMs);
 
     // With no --profile the checkout's own applies, so an agent launched in a
     // developer's working copy is offered what that developer is.

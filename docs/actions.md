@@ -1,7 +1,7 @@
 # Actions
 
 An action is a shell command, a prompt, or both, that an issue holds. light-plan
-fires the action once, when a condition on the board holds. Examples:
+fires the action once, when its trigger holds. Examples:
 
 - A user story runs `git commit` when the story before it reaches `done`.
 - A feature tells an agent to clean up its worktree when the feature upstream
@@ -16,6 +16,11 @@ fires the action once, when a condition on the board holds. Examples:
 This document is the reference for the file, the trigger, the modes, the
 approval of commands, templates and copies, the commands of `lpm actions`, the
 MCP tools, the web app and the design.
+
+An action does something after a change of the board. To stop an issue from
+closing before its work is complete, use a completion condition
+([conditions.md](conditions.md)). A `when.status` test does not match an issue
+whose conditions did not pass yet.
 
 ## Where an action is stored
 
@@ -66,11 +71,11 @@ actions:
 | `title` | Text | The id | What the action does, in a few words. |
 | `mode` | `manual`, `auto` | `manual` | When the action can fire. See [Modes](#modes). |
 | `when.source` | `self`, `upstream`, `downstream`, `parent`, `children`, or a list of issue ids | `self` | The issues that the trigger reads. |
-| `when.status` | A list of status ids | Empty | A source issue meets the condition when its status is in the list. |
-| `when.flag` | A list of `blocked`, `paused`, `help`, or `[any]` | Empty | A source issue meets the condition when its flag is in the list. `any` accepts every flag. |
-| `when.attributes` | Attribute name -> a value test | Empty | A source issue meets the condition when each of its attributes passes its test. See [Attribute tests](#attribute-tests). |
-| `when.dates` | Date field -> a date test | Empty | A source issue meets the condition when each of its dates passes its test. See [Date tests](#date-tests). |
-| `when.match` | `all`, `any` | `all` | `all`: every source issue must meet the condition. `any`: one source issue is enough. |
+| `when.status` | A list of status ids | Empty | A source issue meets the trigger when its status is in the list. |
+| `when.flag` | A list of `blocked`, `paused`, `help`, or `[any]` | Empty | A source issue meets the trigger when its flag is in the list. `any` accepts every flag. |
+| `when.attributes` | Attribute name -> a value test | Empty | A source issue meets the trigger when each of its attributes passes its test. See [Attribute tests](#attribute-tests). |
+| `when.dates` | Date field -> a date test | Empty | A source issue meets the trigger when each of its dates passes its test. See [Date tests](#date-tests). |
+| `when.match` | `all`, `any` | `all` | `all`: every source issue must meet the trigger. `any`: one source issue is enough. |
 | `run` | A shell command | None | The runner runs it in the project folder. |
 | `prompt` | Markdown | None | Instructions for the agent or the person who runs the action. |
 | `timeout` | Whole seconds above 0 | `300` | The runner stops the command after this time. |
@@ -111,7 +116,7 @@ an explicit list, an id that names no issue keeps an `all` trigger from
 holding, and `lpm check` reports the id.
 
 `evaluateAction` in `src/core/board/actions.ts` computes the source issues,
-the issues that meet the condition, and whether the trigger holds.
+the issues that meet the trigger, and whether the trigger holds.
 
 ### Attribute tests
 
@@ -311,7 +316,7 @@ The runner writes the key `fired` on each action it fires:
 | `by` | The resource of the checkout (`lpm me`), else the git identity. Under MCP, the session user. |
 | `result` | `running`, `ok`, `failed`, `delivered` |
 | `exit_code` | The exit code of the command. Absent when there was no command or it did not exit. |
-| `sources` | The source issues that met the condition |
+| `sources` | The source issues that met the trigger |
 
 `delivered` records an action with a prompt and no command. `failed` records a
 command with an exit code other than 0, a command that did not start, and a
@@ -377,7 +382,7 @@ A command sees these environment variables:
 | `LPM_ACTION_TITLE` | The action title |
 | `LPM_ACTION_ISSUE` | The id of the issue that holds the action |
 | `LPM_ACTION_ISSUE_TITLE` | Its title |
-| `LPM_ACTION_SOURCES` | The ids of the source issues that met the condition, separated by commas |
+| `LPM_ACTION_SOURCES` | The ids of the source issues that met the trigger, separated by commas |
 | `LPM_BOARD_PATH` | The board folder, so that a nested `lpm` works on the same board |
 
 A command that runs `lpm` writes the board in its own process. That process
@@ -483,7 +488,7 @@ a person read the command. A read-only server registers `list_actions` only.
   press brings the open window to the front.
 - **The side panel.** The section "Actions" lists the actions of the selected
   issue or template, with the trigger, the source issues (a solid border marks a source
-  that meets the condition), the command, the prompt and the run state. The
+  that meets the trigger), the command, the prompt and the run state. The
   buttons are Approve command, Run now, Run anyway, Reset, Edit and Delete.
   "Add action…" opens the form, which adds attribute tests and date tests as
   rows. "Show run log" shows the log, newest first. A template shows no Run
@@ -525,7 +530,7 @@ unknown status is valid and never fires.
 | `src/shared/actions.ts` | The vocabulary, `parseAction`, `describeTrigger`, `actionState` and the DTOs |
 | `src/shared/action-conditions.ts` | The attribute tests and the date tests: parse, evaluate, describe |
 | `src/core/storage/actions.ts` | The file: read, write, the run log, `anyActionFile` |
-| `src/core/board/actions.ts` | The evaluation: source issues, the condition, approvals, `isDue` |
+| `src/core/board/actions.ts` | The evaluation: source issues, the trigger, approvals, `isDue` |
 | `src/core/operations/actions.ts` | Save, remove, reset, approve, copy |
 | `src/core/operations/action-runner.ts` | Run, the claim, the command, the auto pass |
 | `src/core/operations/write-events.ts` | The notice after each outermost write |

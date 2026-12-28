@@ -33,6 +33,10 @@ A person writes them by hand, or `lpm init` writes them from a template.
 A type with `rollup: review` is a **gated type**. An issue of a gated type is a
 **gated parent** when it has children.
 
+A parent that has completion conditions is also a gated parent, whatever its type
+says. Its reviewer can close it only when the conditions pass. See
+[conditions.md](conditions.md).
+
 The key `review` on statuses defines two statuses:
 
 - The **waiting status** is the first status with `review: true` that is
@@ -191,7 +195,8 @@ The reviewer chooses one of two outcomes.
 `assertReviewClosable` in `src/core/operations/review.ts` refuses to finish a
 gated parent while a child is open. `finish_task`, `lpm task done` and
 `lpm queue agent` call it. `finish_task` calls it before it writes the comment,
-so a refused finish leaves no comment. `lpm move --status` does not call it, so
+so a refused finish leaves no comment. A child whose conditions did not pass
+counts as open. `lpm move --status` does not call it, so
 a planner can still cancel a gated parent with open children.
 
 ## Dependencies

@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { AnyNode, Issue } from '../../core/index.js';
+import type { AnyNode, Issue, LoadedBoard } from '../../core/index.js';
 import {
   checkBoard,
   describeScope,
@@ -10,10 +10,12 @@ import {
   isGenericResource,
   isPeriodOverdue,
   isTemplateRoot,
+  isUnverified,
   listComments,
   listContextTemplates,
   nodesOf,
   periodStance,
+  readIssueConditions,
   rolledUpDependenciesOf,
   rolledUpDependentsOf,
   subtreeOf,
@@ -293,6 +295,8 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
               // read, source to change. Paths from the project root, sometimes
               // with a line range. Not verified against the filesystem.
               relatedFiles: node.related_files,
+              // What must pass before `finish_task` closes this. Absent when it has none.
+              ...conditionFields(board, node),
             }
           : {}),
         ...(node.kind === 'period'
@@ -406,4 +410,22 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
       });
     }),
   );
+}
+
+/** The completion conditions of an issue, for `get_document`. */
+function conditionFields(board: LoadedBoard, issue: Issue): Record<string, unknown> {
+  const held = readIssueConditions(board, issue);
+  if (!held) return {};
+  return {
+    conditions: held.conditions.map(({ id, title, kind, requires, approved, problems }) => ({
+      id,
+      title,
+      kind,
+      requires,
+      approved,
+      ...(problems.length ? { problems } : {}),
+    })),
+    // True when the status says done but the conditions did not pass. It then counts as open.
+    unverified: isUnverified(board, issue),
+  };
 }

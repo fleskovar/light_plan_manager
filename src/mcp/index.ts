@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { BoardPaths } from '../core/index.js';
 import { BoardContext } from './context.js';
 import { registerActionTools } from './tools/actions.js';
+import { registerConditionTools } from './tools/conditions.js';
 import { registerLibraryTools } from './tools/library.js';
 import { registerPlanTools } from './tools/plan.js';
 import { registerReadTools } from './tools/read.js';
@@ -29,6 +30,7 @@ import { registerWorkTools } from './tools/work.js';
  *   work/       picking work up, recording how it went
  *   actions/    the commands and prompts an issue fires once, when a condition
  *               on the board holds
+ *   conditions/ what must be true before an issue closes
  *   remote/     the tracker the board mirrors: status and preview always,
  *               the gated sync under `--allow-remote`
  *
@@ -58,6 +60,8 @@ export interface McpOptions {
    */
   allowRemote?: boolean;
   version?: string;
+  /** How long a tool waits for a condition check, in milliseconds. Defaults to 45 seconds. */
+  checkWaitMs?: number;
 }
 
 export function createMcpServer(paths: BoardPaths, options: McpOptions = {}): McpServer {
@@ -66,6 +70,7 @@ export function createMcpServer(paths: BoardPaths, options: McpOptions = {}): Mc
     profile: options.profile ?? null,
     readOnly: options.readOnly === true,
     allowRemote: options.allowRemote === true,
+    checkWaitMs: options.checkWaitMs,
   });
 
   const server = new McpServer(
@@ -107,6 +112,11 @@ export function createMcpServer(paths: BoardPaths, options: McpOptions = {}): Mc
         'the board holds, such as "every upstream issue is done". list_actions shows them and ' +
         'run_actions fires the due ones. When a reply says that a change fired an action with ' +
         'a prompt, do what the prompt asks.\n\n' +
+        'An issue can have completion conditions: files that must change, commands that must ' +
+        'pass, numbers that must grow. finish_task runs them and closes the issue only when all ' +
+        'of them pass. Read them in the brief, and run check_conditions during the work. When a ' +
+        'reply says `running: true`, call the same tool again to get the result. If a condition ' +
+        'is wrong, call flag_issue. Do not try to go around it.\n\n' +
         'If this board mirrors a remote tracker, remote_status reports the drift between the ' +
         'two and remote_preview shows what a sync would do without doing it — both are safe. ' +
         'remote_sync is the only tool that writes to a system outside this checkout; it is ' +
@@ -126,6 +136,8 @@ export function createMcpServer(paths: BoardPaths, options: McpOptions = {}): Mc
   registerLibraryTools(server, context);
   // The action tools register the write tools only on a server that is not read-only.
   registerActionTools(server, context);
+  // The condition tools write or run commands, so a read-only server has none.
+  registerConditionTools(server, context);
   if (!context.readOnly) registerPlanTools(server, context);
   // The remote tools register themselves with the one gate: `remote_status` and
   // `remote_preview` always, `remote_sync` only under `--allow-remote` (and

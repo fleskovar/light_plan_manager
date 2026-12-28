@@ -12,7 +12,13 @@ import {
   isWorkUnit as sharedIsWorkUnit,
   workUnits as sharedWorkUnits,
 } from '$shared';
-import { blockerIds, progressComparator, rollUpDependencies } from '$shared';
+import {
+  blockerIds,
+  isGatedParent,
+  isUnverifiedIssue,
+  progressComparator,
+  rollUpDependencies,
+} from '$shared';
 import type {
   BlockingLookup,
   CohesionLookup,
@@ -309,7 +315,7 @@ export function workUnitsOf(
 
 /**
  * True when the queue offers the issue as a review: its type sets
- * `rollup: review`, its status sets `review: true`, it has at least one child
+ * `rollup: review` or it has conditions, its status sets `review: true`, it has at least one child
  * and every child is terminal. `isReviewUnit` in `src/core/board/query.ts`
  * answers the same question for the engine.
  *
@@ -321,7 +327,11 @@ export function isReviewUnit(
   issue: IssueDto,
   index?: NodeIndex,
 ): boolean {
-  if (config.types[issue.type]?.gated !== true) return false;
+  const parentOf = (id: string): IssueDto | undefined => {
+    const node = nodes[id];
+    return node?.kind === 'issue' ? node : undefined;
+  };
+  if (!isGatedParent(config, issue, parentOf)) return false;
   const isReview = (status: string): boolean =>
     config.statuses.find((entry) => entry.id === status)?.review === true;
   if (!isReview(issue.status)) return false;
@@ -331,7 +341,7 @@ export function isReviewUnit(
   return sharedIsReviewUnit(
     true,
     true,
-    children.map((child) => child.status),
+    children.map((child) => (isUnverifiedIssue(config, child) ? config.defaultStatus : child.status)),
     (status) => config.statuses.find((entry) => entry.id === status)?.terminal === true,
   );
 }
@@ -386,7 +396,7 @@ function blockingLookup(
     childIdsOf: (id) => childrenOf(nodes, id, index).map((child) => child.id),
     isTerminal: (id) => {
       const node = issue(id);
-      return node ? isTerminal(config, node) : false;
+      return node ? isTerminal(config, node) && !isUnverifiedIssue(config, node) : false;
     },
     isWorkUnit: (id) => {
       const node = issue(id);
@@ -394,7 +404,7 @@ function blockingLookup(
     },
     isGated: (id) => {
       const node = issue(id);
-      return node ? config.types[node.type]?.gated === true : false;
+      return node ? isGatedParent(config, node, issue) : false;
     },
   };
 }

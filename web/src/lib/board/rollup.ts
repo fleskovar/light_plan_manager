@@ -1,5 +1,5 @@
-import type { ConfigDto, NodeDto, StatusRules } from '$shared';
-import { rollupsUpward } from '$shared';
+import type { ConfigDto, IssueDto, NodeDto, StatusRules } from '$shared';
+import { isGatedParent, isUnverifiedIssue, rollupsUpward } from '$shared';
 import type { NodeIndexImpl } from './index.js';
 import type { WorkingNodes } from './working.js';
 
@@ -59,8 +59,11 @@ export function applyStatusRollup(
   config: ConfigDto,
   index?: NodeIndexImpl,
 ): string[] {
-  const start = nodes[id];
-  if (!start || start.kind !== 'issue') return [];
+  const issueOf = (nodeId: string): IssueDto | undefined => {
+    const node = nodes[nodeId];
+    return node?.kind === 'issue' ? node : undefined;
+  };
+  if (!issueOf(id)) return [];
 
   const rollups = rollupsUpward(
     id,
@@ -69,8 +72,13 @@ export function applyStatusRollup(
       childIdsOf: (nodeId) => childIdsOf(nodes, nodeId, index),
       statusOf: (nodeId) => statusOf(nodes[nodeId]),
       isGated: (nodeId) => {
-        const node = nodes[nodeId];
-        return node?.kind === 'issue' && config.types[node.type]?.gated === true;
+        const issue = issueOf(nodeId);
+        return issue ? isGatedParent(config, issue, issueOf) : false;
+      },
+      hasConditions: (nodeId) => issueOf(nodeId)?.conditions !== undefined,
+      isUnverified: (nodeId) => {
+        const issue = issueOf(nodeId);
+        return issue ? isUnverifiedIssue(config, issue) : false;
       },
     },
     statusRulesFor(config),

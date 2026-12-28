@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
-import { BoardError, findNode, moveNode } from '../../core/index.js';
+import { BoardError, findNode, loadBoard, moveNode } from '../../core/index.js';
+import { verifyAfterWrite } from '../conditions.js';
 import { requireBoard } from '../context.js';
 import { bold, dim, green, out, printRollups } from '../ui.js';
 
@@ -22,6 +23,9 @@ A status change carries the containers above it: close the last issue in a
 feature and the feature closes too, up as far as it goes. Reopen one and they
 reopen with it. "lpm check" reports a container that is out of step, and
 "lpm check --fix" rolls it up.
+
+When the issue has conditions and you move it to the end state, the command runs
+them. If one does not pass, the issue goes back and the command exits with 1.
 
 Examples
   lpm move LP-7 --status in_progress
@@ -85,5 +89,5 @@ export function run(args: string[]): number {
   if (!result.statusChanged && !result.periodChanged && !result.assigneeChanged && !result.movedTo) {
     out(dim('  nothing changed'));
   }
-  return 0;
+  return result.statusChanged && board.conditions.size ? verifyAfterWrite(loadBoard(board.paths), [moved.id]) : 0;
 }

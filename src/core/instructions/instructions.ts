@@ -21,7 +21,7 @@ import {
 import type { TemplateFinding } from './analyze.js';
 import { analyzeTemplate } from './analyze.js';
 import { BUILTIN_CONTEXT_TEMPLATE, BUILTIN_REVIEW_TEMPLATE } from './builtin.js';
-import type { ContextOptions } from './context.js';
+import type { ConditionView, ContextOptions } from './context.js';
 import { buildContext } from './context.js';
 import { renderTemplate } from './template.js';
 
@@ -269,7 +269,36 @@ export function buildInstructions(
     name: source.path ?? `the ${source.name} template`,
     allowUnsafe: options.allowUnsafe,
   });
-  return { issue, stage, source, text, warnings, findings };
+  // A board can have layouts of its own, written before conditions existed. The
+  // agent must know what it is measured by, so the brief says it in any case.
+  const said = /<%(?:(?!%>)[\s\S])*\bconditions\b/.test(source.text) || !context.conditions.length;
+  return {
+    issue,
+    stage,
+    source,
+    text: said ? text : `${text.trimEnd()}\n\n${conditionsSection(issue.id, context.conditions)}\n`,
+    warnings,
+    findings,
+  };
+}
+
+/** The part of a brief that lists the completion conditions. @see docs/conditions.md */
+function conditionsSection(id: string, conditions: readonly ConditionView[]): string {
+  return [
+    `## What must pass before ${id} closes`,
+    '',
+    `\`lpm task done ${id}\` and the MCP tool \`finish_task\` run these conditions. ${id}`,
+    'closes only when all of them pass.',
+    '',
+    ...conditions.map(({ id: name, title, requires, approved }) => {
+      const label = title === name ? `**${name}**` : `**${name}** (${title})`;
+      return `- ${label}: ${requires}.${approved ? '' : ' A person must approve this command first.'}`;
+    }),
+    '',
+    `Check them during the work with \`lpm conditions check ${id}\` or the MCP tool`,
+    '`check_conditions`. If a condition is wrong or cannot pass, flag the issue and say',
+    'why. Do not change the condition, and do not change a file only to satisfy it.',
+  ].join('\n');
 }
 
 /** One template's safety report, without rendering anything. */

@@ -1,4 +1,5 @@
 import type { BlockingLookup } from '../blocking.js';
+import { isGatedParent, isUnverifiedIssue } from '../condition-gate.js';
 import type { ConfigDto, IssueDto, NodeDto, NodeKind, TemplateDto } from '../model.js';
 import { isWorkUnit } from '../work-unit.js';
 
@@ -121,7 +122,7 @@ export function blockingLookupOf(view: BoardView): BlockingLookup {
     childIdsOf: (id) => children.get(id) ?? [],
     isTerminal: (id) => {
       const issue = issues.get(id);
-      return issue ? terminal.has(issue.status) : false;
+      return issue ? terminal.has(issue.status) && !isUnverifiedIssue(view.config, issue) : false;
     },
     isWorkUnit: (id) => {
       const issue = issues.get(id);
@@ -130,7 +131,7 @@ export function blockingLookupOf(view: BoardView): BlockingLookup {
     },
     isGated: (id) => {
       const issue = issues.get(id);
-      return issue ? view.config.types[issue.type]?.gated === true : false;
+      return issue ? isGatedParent(view.config, issue, (parent) => issues.get(parent)) : false;
     },
   };
 }

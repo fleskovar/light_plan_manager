@@ -21,3 +21,6 @@ release/
 # A `> nul` redirect under Git Bash writes a real file; git refuses to index it
 nul
 .claude
+
+# APM dependencies
+apm_modules/

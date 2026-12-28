@@ -83,6 +83,7 @@ import { summarizePushFailures } from '../../shared/index.js';
 import type { BoardView } from '../../shared/plans/reading.js';
 import { toSnapshot } from '../../sync/dto.js';
 import { readBoard } from '../board-cache.js';
+import { verifyInBackground } from '../conditions.js';
 import { HttpError, readJson, sendJson } from '../http/respond.js';
 import type { Router } from '../http/router.js';
 
@@ -415,6 +416,7 @@ export function remoteRoutes(router: Router, paths: BoardPaths): void {
       });
       emit({ type: 'done', result: toSyncResultDto(name, result) });
       res.end();
+      verifyInBackground(paths, result.pullResult?.applied ?? [], false);
     } catch (error) {
       // The headers are already out; the failure travels as the last event.
       if (error instanceof BoardError) {

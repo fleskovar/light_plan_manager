@@ -18,6 +18,7 @@ tools:
   - mcp__light-plan__current_tasks
   - mcp__light-plan__start_task
   - mcp__light-plan__finish_task
+  - mcp__light-plan__check_conditions
   - mcp__light-plan__add_comment
   - mcp__light-plan__list_comments
   - mcp__light-plan__create_document

@@ -9,6 +9,7 @@
 export { checkActions } from './actions.js';
 export { checkCentralProject, projectFileProblem } from './central.js';
 export { checkCollection } from './collection.js';
+export { checkCompletionConditions } from './conditions.js';
 export { checkCounters } from './counters.js';
 export { checkDependencies } from './dependencies.js';
 export { checkGitignore } from './gitignore.js';

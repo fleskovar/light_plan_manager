@@ -459,3 +459,24 @@ describe('a review gate', () => {
     expect([...ids(queue.ready), ...ids(queue.active), ...ids(queue.blocked)]).not.toContain('F');
   });
 });
+
+describe('completion conditions', () => {
+  const linked = (verified: boolean) =>
+    board(
+      issue('S1', 'user_story', null, { status: 'done', conditions: { count: 1, verified } }),
+      issue('S2', 'user_story', null, { dependsOn: ['S1'] }),
+    );
+
+  it('hold the dependent work until they pass', () => {
+    expect(ids(buildQueue(linked(false), config).blocked)).toContain('S2');
+    expect(ids(buildQueue(linked(true), config).ready)).toContain('S2');
+  });
+
+  it('offer a parent as a review, although its type has no gate', () => {
+    const nodes = board(
+      issue('F', 'feature', null, { status: 'to_review', conditions: { count: 1, verified: false } }),
+      issue('S1', 'user_story', 'F', { status: 'done' }),
+    );
+    expect(ids(buildQueue(nodes, gatedConfig()).ready)).toContain('F');
+  });
+});

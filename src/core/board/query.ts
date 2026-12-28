@@ -1,7 +1,6 @@
 import path from 'node:path';
 import {
   isAtomicType,
-  isGatedType,
   isGenericType,
   isReviewStatus,
   isTerminalStatus,
@@ -20,6 +19,7 @@ import {
   nextPeriodAfter as sharedNextPeriodAfter,
 } from '../../shared/period-query.js';
 import type { DatedPeriod } from '../../shared/period-query.js';
+import { isGatedIssue, isUnverified } from './conditions.js';
 import type { LoadedBoard } from './load.js';
 
 function findIn<T extends BaseNode>(nodes: T[], index: Map<string, T>, id: string): T | null {
@@ -239,6 +239,11 @@ export function workUnits(board: LoadedBoard): Issue[] {
   return board.issues.filter((issue) => ids.has(issue.id));
 }
 
+/** The status a review reads from a child. An unverified child is not finished, whatever it says. */
+function reviewStatusOf(board: LoadedBoard, child: Issue): string {
+  return isUnverified(board, child) ? board.config.default_status : child.status;
+}
+
 /**
  * True when the board offers this issue as a review: a gated parent in a review
  * status whose children are all terminal.
@@ -247,12 +252,12 @@ export function workUnits(board: LoadedBoard): Issue[] {
  */
 export function isReviewUnit(board: LoadedBoard, issue: Issue): boolean {
   const { config } = board;
-  if (!isGatedType(config, issue.type) || !isReviewStatus(config, issue.status)) return false;
+  if (!isReviewStatus(config, issue.status) || !isGatedIssue(board, issue.id)) return false;
   const children = board.issues.filter((other) => other.parentId === issue.id);
   return sharedIsReviewUnit(
     true,
     true,
-    children.map((child) => child.status),
+    children.map((child) => reviewStatusOf(board, child)),
     (status) => isTerminalStatus(config, status),
   );
 }
@@ -264,12 +269,13 @@ export function reviewUnits(board: LoadedBoard): Issue[] {
   for (const issue of board.issues) {
     if (!issue.parentId) continue;
     const list = children.get(issue.parentId);
-    if (list) list.push(issue.status);
-    else children.set(issue.parentId, [issue.status]);
+    const status = reviewStatusOf(board, issue);
+    if (list) list.push(status);
+    else children.set(issue.parentId, [status]);
   }
   return board.issues.filter((issue) =>
     sharedIsReviewUnit(
-      isGatedType(config, issue.type),
+      isGatedIssue(board, issue.id),
       isReviewStatus(config, issue.status),
       children.get(issue.id) ?? [],
       (status) => isTerminalStatus(config, status),

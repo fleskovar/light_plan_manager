@@ -1,0 +1,18 @@
+name: light_plan_manager
+targets: [claude]
+version: 1.0.0
+description: APM project for light_plan_manager
+# Which agent platforms to deploy to (uncomment to pin):
+# targets:
+#   - copilot
+#   - claude
+
+dependencies:
+  apm:
+    - fleskovar/agent_assets/packages/technical-writing
+    - fleskovar/agent_assets/packages/dev-flow-plan
+    - fleskovar/agent_assets/packages/product-management
+    - fleskovar/agent_assets/packages/dev-flow
+  mcp: []
+includes: auto
+scripts: {}

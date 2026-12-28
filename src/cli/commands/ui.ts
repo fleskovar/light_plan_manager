@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { BoardError, centralStorePath, experimentalOf, findBoardPaths, loadConfig } from '../../core/index.js';
+import { reportVerified } from '../../server/conditions.js';
 import { serveHub } from '../../server/hub.js';
 import {
   DEFAULT_HOST,
@@ -10,6 +11,7 @@ import {
   serveBoard,
 } from '../../server/index.js';
 import type { TakenPort } from '../../server/index.js';
+import { printVerified } from '../conditions.js';
 import { noBoardFound } from '../context.js';
 import { bold, dim, out, reportError } from '../ui.js';
 
@@ -101,6 +103,7 @@ export function run(args: string[]): number {
   const fromConfig = config !== null && experimentalOf(config);
   const experimental = values.experimental === true || fromConfig;
 
+  reportVerified(printVerified, reportError);
   void serveBoard(paths, {
     port,
     portAttempts,

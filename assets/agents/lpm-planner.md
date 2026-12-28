@@ -42,6 +42,8 @@ tools:
   - mcp__light-plan__delete_library_folder
   - mcp__light-plan__list_actions
   - mcp__light-plan__save_action
+  - mcp__light-plan__save_condition
+  - mcp__light-plan__remove_condition
   - mcp__light-plan__remove_action
   - mcp__light-plan__run_actions
   - mcp__light-plan__reset_action

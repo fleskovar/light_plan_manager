@@ -173,13 +173,18 @@ export interface SimulateOptions extends TaskOptions {
  * On a board that declares a gated type (`rollup: review`), the status roll-up
  * is applied to the overlay as well. Without it, the last story of a gated
  * feature would never put the feature in review, and the run could never offer
- * the review. A board without a gated type skips the roll-up, so its sequence
- * is the same as before gates existed. @see docs/reviews.md
+ * the review. A board without a gated type and without conditions skips the
+ * roll-up, so its sequence is the same as before gates existed. @see docs/reviews.md
  */
 function withFinished(board: LoadedBoard, issue: Issue, status: string): LoadedBoard {
   const changed = new Map<string, string>([[issue.id, status]]);
-  if (hasGatedType(board)) {
-    for (const rollup of rollupsFor(board, issue, status)) changed.set(rollup.issue.id, rollup.to);
+  // The run assumes that the conditions of the issue pass.
+  const state = board.conditions.get(issue.id);
+  const conditions = state
+    ? new Map(board.conditions).set(issue.id, { ...state, hasRecord: true })
+    : board.conditions;
+  if (hasGatedType(board) || conditions.size) {
+    for (const rollup of rollupsFor({ ...board, conditions }, issue, status)) changed.set(rollup.issue.id, rollup.to);
   }
   const byId = new Map(board.byId);
   const issues = board.issues.map((other) => {
@@ -189,7 +194,7 @@ function withFinished(board: LoadedBoard, issue: Issue, status: string): LoadedB
     byId.set(other.id, moved);
     return moved;
   });
-  return { ...board, issues, byId };
+  return { ...board, issues, byId, conditions };
 }
 
 function hasGatedType(board: LoadedBoard): boolean {

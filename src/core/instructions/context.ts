@@ -13,6 +13,7 @@ import {
   listLibraryDocs,
   readLibraryDoc,
 } from '../storage/library.js';
+import { readIssueConditions } from '../operations/conditions.js';
 import { displayPath, projectLinkPath } from '../storage/paths.js';
 import { HELPER_NAMES } from './template.js';
 
@@ -178,6 +179,22 @@ export interface InstructionContext extends Record<string, unknown> {
   period: NodeView | null;
   assignee: NodeView | null;
   comments: Comment[];
+  /**
+   * What must pass before this issue closes. `buildInstructions` adds a section
+   * about them to a brief whose layout does not use this value.
+   */
+  conditions: ConditionView[];
+}
+
+/** One completion condition of the issue. @see docs/conditions.md */
+export interface ConditionView {
+  id: string;
+  title: string;
+  kind: string;
+  /** What must be true, in one sentence. */
+  requires: string;
+  /** False when a person must approve the command on this computer first. */
+  approved: boolean;
 }
 
 /** One document of the board library, as a context template sees it. */
@@ -230,6 +247,7 @@ const RESERVED_ROOT_KEYS = new Set([
   'period',
   'assignee',
   'comments',
+  'conditions',
   'stage',
   'loop',
 ]);
@@ -486,6 +504,9 @@ export function buildContext(
     period: target.period,
     assignee: target.assignee,
     comments: target.comments,
+    conditions: (readIssueConditions(board, issue)?.conditions ?? []).map(
+      ({ id, title, kind, requires, approved }) => ({ id, title, kind, requires, approved }),
+    ),
   };
 
   // Every issue type on the board, so a template can name one that this issue

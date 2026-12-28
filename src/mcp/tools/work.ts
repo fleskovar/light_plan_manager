@@ -1,10 +1,11 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Issue } from '../../core/index.js';
+import type { ClaimResult, Issue, MoveResult, StartResult } from '../../core/index.js';
 import {
   BoardError,
   FLAG_REASONS,
   addComment,
+  attemptCompletion,
   claimIssue,
   clearFlag,
   currentTasks,
@@ -12,19 +13,24 @@ import {
   flagIssue,
   flagLabel,
   flaggedIssues,
+  hasConditions,
   isDerivedFlag,
   isReviewUnit,
   listComments,
   assertReviewClosable,
   moveNode,
+  needsConditionStart,
   nextTasks,
   removeComment,
   resourceLoad,
+  startWork,
   terminalStatusId,
   upstreamOf,
 } from '../../core/index.js';
+import { runningReply } from '../condition-jobs.js';
 import type { BoardContext } from '../context.js';
 import { guard, json } from '../reply.js';
+import { reportReply } from './conditions.js';
 
 /**
  * Doing the work: the tools an agent uses to pick something up, say how it
@@ -189,7 +195,10 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
         'checkout, and one of them may have taken this issue between your `next_tasks` call ' +
         'and this one. If you are told somebody else holds it, that is not an error to work ' +
         'around — call `next_tasks` again and take something else. Do not pass `force` to get ' +
-        'past it; that takes work off somebody who is part-way through it.',
+        'past it; that takes work off somebody who is part-way through it. ' +
+        'When the issue has completion conditions, this tool also records the state of the ' +
+        'project at the start. It refuses when a command waits for a person to approve it. If ' +
+        'it replies `running: true`, call it again before you change a file.',
       inputSchema: {
         id: z.string(),
         assignee: z.string().optional().describe('Defaults to the session user'),
@@ -199,31 +208,44 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
           .describe('Take it even if someone else holds it. Almost never the right answer'),
       },
     },
-    guard((args) => {
+    guard(async (args) => {
       context.assertWritable();
       const board = context.board();
       const issue = findIssue(board, args.id);
       if (!issue) throw new BoardError(`No issue with id "${args.id}"`);
+      const claim = { assignee: who(args.assignee, board), force: args.force };
+
+      const started = (result: ClaimResult & Partial<StartResult>) =>
+        json({
+          started: result.issue.id,
+          status: result.issue.status,
+          // `review` when this is a gated parent whose work is finished.
+          stage: isReviewUnit(context.board(), result.issue) ? 'review' : 'work',
+          assignee: result.holder.id,
+          // Nothing changed: this session already had it in progress.
+          alreadyYours: result.alreadyHeld,
+          // Set only when `force` took it off somebody who was holding it.
+          takenFrom: result.takenFrom ?? null,
+          // Picking up work inside a container that was closed reopens it.
+          rolledUp: result.rollups.map((rollup) => ({ id: rollup.issue.id, status: rollup.to })),
+          // The issues whose conditions compare with the project as it is now.
+          ...(result.baselines?.length ? { baselines: result.baselines } : {}),
+          ...(result.problems?.length
+            ? { baselineProblems: result.problems, note: 'The claim stands, but the start was not measured. Tell a person.' }
+            : {}),
+        });
+
+      const key = `start:${issue.id}`;
+      if (context.conditionJobs.has(key) || needsConditionStart(board, issue)) {
+        const waited = await context.conditionJobs.run(key, () => startWork(context.board(), issue, claim));
+        return waited.done
+          ? started(waited.value)
+          : json(runningReply(issue.id, 'Do not change a file yet. Call `start_task` again to get the result.'));
+      }
 
       // The whole test-and-set — reload, check it is still free, write — happens
       // in there, under the board lock. @see src/core/operations/claim.ts
-      const result = claimIssue(board, issue, {
-        assignee: who(args.assignee, board),
-        force: args.force,
-      });
-      return json({
-        started: result.issue.id,
-        status: result.issue.status,
-        // `review` when this is a gated parent whose work is finished.
-        stage: isReviewUnit(context.board(), result.issue) ? 'review' : 'work',
-        assignee: result.holder.id,
-        // Nothing changed: this session already had it in progress.
-        alreadyYours: result.alreadyHeld,
-        // Set only when `force` took it off somebody who was holding it.
-        takenFrom: result.takenFrom ?? null,
-        // Picking up work inside a container that was closed reopens it.
-        rolledUp: result.rollups.map((rollup) => ({ id: rollup.issue.id, status: rollup.to })),
-      });
+      return started(claimIssue(board, issue, claim));
     }),
   );
 
@@ -238,13 +260,17 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
         'tree — `rolledUp` lists what went with it, and anything that was waiting on those is ' +
         'ready now. On a board where a type waits for review, the feature moves to the review ' +
         'status instead, and the queue offers it to its assignee. Finishing a review closes ' +
-        'the reviewed issue. It fails while an issue inside it is open.',
+        'the reviewed issue. It fails while an issue inside it is open. ' +
+        'When the issue has completion conditions, this tool runs them and closes the issue ' +
+        'only when all of them pass. A refusal changes nothing and returns `complete: false` ' +
+        'with the result of each condition. Do the work that is left, then call it again. A ' +
+        'slow check replies `running: true`: call this tool again to get the result.',
       inputSchema: {
         id: z.string(),
-        comment: z.string().optional().describe('Appended to the issue before it is closed'),
+        comment: z.string().optional().describe('Appended to the issue when it closes. A refusal adds nothing'),
       },
     },
-    guard((args) => {
+    guard(async (args) => {
       context.assertWritable();
       const board = context.board();
       const issue = findIssue(board, args.id);
@@ -252,18 +278,10 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
 
       const status = terminalStatusId(board.config);
       if (!status) throw new BoardError('This board declares no terminal status');
-      // Before the comment, so a refused finish leaves no note that says done.
-      assertReviewClosable(board, issue);
-
-      if (args.comment) {
-        addComment(board, issue.id, { body: args.comment, author: context.authorName(board) });
-      }
-      const fresh = context.board();
-      const result = moveNode(fresh, findIssue(fresh, args.id)!, { status });
-      // Finishing answers any flag on the issue; the comment trail keeps why.
-      return json({
+      const finished = (result: MoveResult) => ({
         finished: result.node.id,
         status,
+        // Finishing answers any flag on the issue; the comment trail keeps why.
         flagCleared: result.flagCleared ?? null,
         // Containers this closed: nobody works a feature, its stories do.
         rolledUp: result.rollups.map((rollup) => ({
@@ -273,6 +291,29 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
           status: rollup.to,
         })),
       });
+
+      const key = `finish:${issue.id}`;
+      if (context.conditionJobs.has(key) || hasConditions(board, issue.id)) {
+        const author = context.authorName(board);
+        const waited = await context.conditionJobs.run(key, () =>
+          attemptCompletion(context.board(), issue, {
+            by: author,
+            note: args.comment ? { body: args.comment, author } : undefined,
+          }),
+        );
+        if (!waited.done) return json(runningReply(issue.id, 'Call `finish_task` again to get the result.'));
+        const { move, report } = waited.value;
+        return json(move ? { ...finished(move), conditions: report.conditions } : reportReply(report));
+      }
+
+      // Before the comment, so a refused finish leaves no note that says done.
+      assertReviewClosable(board, issue);
+
+      if (args.comment) {
+        addComment(board, issue.id, { body: args.comment, author: context.authorName(board) });
+      }
+      const fresh = context.board();
+      return json(finished(moveNode(fresh, findIssue(fresh, args.id)!, { status })));
     }),
   );
 

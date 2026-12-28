@@ -79,7 +79,13 @@ function patchNode(node: NodeDto, change: Extract<Change, { kind: 'create' | 'up
   if (patch.attributes) node.attributes = { ...node.attributes, ...patch.attributes };
 
   if (node.kind === 'issue') {
-    if (patch.status !== undefined) node.status = patch.status;
+    if (patch.status !== undefined) {
+      // A new status deletes the record on disk, so the conditions must pass again.
+      if (patch.status !== node.status && node.conditions) {
+        node.conditions = { ...node.conditions, verified: false };
+      }
+      node.status = patch.status;
+    }
     if (patch.assignee !== undefined) node.assignee = patch.assignee;
     if (patch.period !== undefined) node.period = patch.period;
     if (patch.dependsOn !== undefined) node.dependsOn = [...patch.dependsOn];

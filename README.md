@@ -1415,7 +1415,7 @@ them here would make that untrue. What the tooling does is record who did it.
 ## Actions: work that a change on the board starts
 
 An action is a shell command, a prompt, or both, that an issue holds. light-plan
-fires the action once, when a condition on the board holds:
+fires the action once, when its trigger holds:
 
 ```bash
 # Commit when the story before this one is done, with no one asking.
@@ -1441,7 +1441,7 @@ run log. An action does not fire a second time until somebody resets it.
 
 A trigger reads the board as it is now. `--source` names the issues it reads:
 `self` (the default), `upstream`, `downstream`, `parent`, `children`, or issue
-ids. `--status`, `--flag`, `--attr` and `--date` name the condition: a status,
+ids. `--status`, `--flag`, `--attr` and `--date` name the tests: a status,
 a flag, a test of an attribute (`story_points>=5`, `priority=high,critical`),
 and a test of a date (`needed_by<=today+2`, `period.ends<today`). `--match any`
 lets one source issue meet it, where the default `all` needs every one. A date
@@ -1477,6 +1477,34 @@ its copy.
 
 [docs/actions.md](docs/actions.md) is the full reference: the file, every key,
 the trigger, the modes, the approvals, the run log and the MCP tools.
+
+## Conditions: what must be true before an issue closes
+
+A completion condition is a check on files, commands or numbers. `lpm` closes the
+issue only when all of its conditions pass:
+
+```bash
+lpm conditions add LP-12 guide --changed docs/guide.md
+lpm conditions add LP-12 tests --run "npm test"
+lpm conditions add LP-12 new-tests --use test-count --increases-by 3
+
+lpm task start LP-12          # also records the start: the commit and the numbers
+lpm conditions check LP-12    # during the work
+lpm task done LP-12           # refuses, with a report, until all of them pass
+```
+
+The issue keeps its conditions in `_conditions.md` beside its `_issue.md`. The
+file also holds the record that they passed. An issue that says it is done
+without that record is unverified. It counts as open, so nothing that depends on
+it starts. This is also true after a hand edit, a merge or a remote pull.
+`lpm check` reports such an issue, and `lpm check --fix` runs its conditions.
+
+A command runs only after a person on this checkout approved it, as for actions.
+A person can close an issue over a failed condition with
+`lpm task done LP-12 --override new-tests --comment "..."`. An agent cannot.
+
+[docs/conditions.md](docs/conditions.md) is the full reference: the kinds, the
+start of the work, parents, each path that closes an issue and the known limits.
 
 ## Consultations: questions for a reviewer
 
@@ -2847,7 +2875,8 @@ those names), `list_documents`, `get_document`, `get_instructions`,
 `delete_document`, `link_issues`.
 **Working** — `next_tasks`, `current_tasks`, `start_task`, `finish_task`,
 `flag_issue`, `clear_flag`, `flagged_issues`, `add_comment`, `list_comments`,
-`team_load`.
+`team_load`, and `check_conditions`, `save_condition` and `remove_condition` for
+[completion conditions](docs/conditions.md).
 **Remote** — `remote_status` and `remote_preview` report the drift between the
 board and its tracker, and what a sync would do, without writing anything;
 `remote_sync` is the one tool that writes to a system outside the checkout and
@@ -3171,6 +3200,7 @@ still refused.
 | `lpm copy <id>...` | Duplicate documents and their subtrees. `--under <id>`, `--dry-run` |
 | `lpm rm <id>` | Delete a document. `-r/--recursive`, `--dry-run` |
 | `lpm comment <id> <text>` | Add to the work log. `-m/--message`, `-f/--file`, `--list`, `--remove <n>`, `--author` |
+| `lpm conditions [<id>]` | What must pass before an issue closes. `add`, `edit`, `rm`, `approve`, `begin`, `check` |
 | `lpm flag [<id>]` | Say work has stopped, and why. `clear <id>`, `list`, `-m/--comment`, `-f/--file`, `--reason`, `--author` |
 | `lpm open <id>` | Open in `$VISUAL`/`$EDITOR`. `--path` prints the path instead. Alias: `lpm edit` |
 | `lpm me [<id\|name>]` | Show or set who is using this checkout. `--clear`. Alias: `lpm whoami` |

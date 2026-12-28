@@ -1,7 +1,8 @@
 import { parseArgs } from 'node:util';
-import type { Problem } from '../../core/index.js';
-import { applyFixes, checkBoard, loadBoard } from '../../core/index.js';
+import type { LoadedBoard, Problem } from '../../core/index.js';
+import { applyFixes, checkBoard, loadBoard, unverifiedIssues, verifyClosed } from '../../core/index.js';
 import { checkRemoteConfiguration, fixOrphanedLinks } from '../../remote/index.js';
+import { announceCheck, finishLater, printVerified, workspaceOf } from '../conditions.js';
 import { requireBoard } from '../context.js';
 import { bold, cyan, dim, green, out, plural, red, yellow } from '../ui.js';
 
@@ -14,10 +15,13 @@ Options
       --fix       Repair everything that can be repaired automatically:
                   fill in missing id / type / title / status / created / author,
                   add declared attributes, rename folders to match, resync the
-                  id counter, prune links to documents that no longer exist
+                  id counter, prune links to documents that no longer exist.
+                  Then run the conditions of each issue that is in the end
+                  state and did not pass them. An issue that fails goes back
+      --workspace <dir>  The folder where those conditions run
       --strict    Exit non-zero on warnings too
 
-Without --fix nothing is written. Exits 1 when errors remain.`;
+Without --fix nothing is written and no command runs. Exits 1 when errors remain.`;
 
 /** Group by file so deeply nested paths are printed once, not per problem. */
 function report(problems: Problem[]): void {
@@ -61,7 +65,7 @@ function summarize(problems: Problem[], strict: boolean): number {
 export function run(args: string[]): number {
   const { values } = parseArgs({
     args,
-    options: { fix: { type: 'boolean' }, strict: { type: 'boolean' } },
+    options: { fix: { type: 'boolean' }, strict: { type: 'boolean' }, workspace: { type: 'string' } },
   });
 
   let board = requireBoard();
@@ -79,9 +83,23 @@ export function run(args: string[]): number {
       out(dim('Nothing to fix.'));
       out();
     }
+    if (unverifiedIssues(board).length) {
+      const { paths } = board;
+      const workspace = workspaceOf(board, values.workspace);
+      return finishLater(
+        verifyClosed(board, null, { revert: true, workspace, onStart: announceCheck }).then((results) => {
+          printVerified(results);
+          out();
+          process.exitCode = finish(loadBoard(paths), Boolean(values.strict));
+        }),
+      );
+    }
   }
+  return finish(board, Boolean(values.strict));
+}
 
+function finish(board: LoadedBoard, strict: boolean): number {
   const problems = [...checkBoard(board), ...checkRemoteConfiguration(board)];
   report(problems);
-  return summarize(problems, Boolean(values.strict));
+  return summarize(problems, strict);
 }

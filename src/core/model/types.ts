@@ -1,3 +1,4 @@
+import type { ConditionRecord } from '../../shared/conditions.js';
 import { DERIVED_FLAG } from '../../shared/flag-rollup.js';
 import type { ParamDefs } from '../../shared/template-params.js';
 
@@ -325,6 +326,13 @@ export interface BoardConfig {
    * `operations/queue-excluded.ts` writes it.
    */
   queue_included: string[];
+
+  /**
+   * The named completion conditions, as the key `conditions` holds them. Empty
+   * when the key is absent. An issue takes one with `use` and adds its limits.
+   * @see src/shared/conditions.ts and docs/conditions.md
+   */
+  conditions: Record<string, ConditionRecord>;
 
   /**
    * The built-in template that the board started from, and the light-plan
