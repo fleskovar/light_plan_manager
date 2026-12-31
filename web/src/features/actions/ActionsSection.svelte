@@ -15,7 +15,9 @@
   import Markdown from '$lib/ui/Markdown.svelte';
   import ActionForm from './ActionForm.svelte';
   import { ActionFormState } from './action-form.svelte.js';
-  import { STATE_LABELS } from './model.js';
+  import { STATE_LABELS, asksForFolder, outcomeText } from './model.js';
+  import WorkspaceRunDialog from './WorkspaceRunDialog.svelte';
+  import { WorkspaceRun } from './workspace-run.svelte.js';
 
   /**
    * The actions of one issue or template: what each one waits for, whether it fired, and
@@ -61,6 +63,7 @@
     untrack(() => {
       showForm = false;
       lastRuns = [];
+      asking.cancel();
     });
   });
 
@@ -119,6 +122,14 @@
     });
   }
 
+  /** The Run buttons. An action that runs in the workspace asks for its folder first. */
+  const asking = new WorkspaceRun({
+    issue: () => issue.id,
+    folder: () => api.actionWorkspace(),
+    run,
+    onerror: (error) => onerror(error),
+  });
+
   async function run(action: ActionDto, force: boolean): Promise<void> {
     if (busy) return;
     busy = true;
@@ -127,7 +138,7 @@
       data = result.actions;
       lastRuns = result.runs;
       const outcome = result.runs[0]?.outcome;
-      onnotice(outcome ? `${action.id}: ${outcome === 'approval' ? 'needs approval' : outcome}` : `${action.id} is not due`);
+      onnotice(outcome ? `${action.id}: ${outcomeText(outcome)}` : `${action.id} is not due`);
       onchanged();
     } catch (error) {
       onerror(error);
@@ -183,6 +194,9 @@
             </p>
             {#if action.run}
               <pre class="command" title="Command">{action.run}</pre>
+              {#if asksForFolder(action)}
+                <p class="trigger">Runs in the workspace, the folder where the work of this issue is.</p>
+              {/if}
               {#if !action.approved}
                 <p class="warn">Nobody on this checkout approved this command. It does not run until somebody approves it.</p>
               {/if}
@@ -215,13 +229,13 @@
               {#if !firing}
                 <!-- Nothing to run: the actions fire on the issues that the template creates. -->
               {:else if action.state === 'due'}
-                <Button size="sm" variant="primary" disabled={busy} onclick={() => run(action, false)}>Run now</Button>
+                <Button size="sm" variant="primary" disabled={busy} onclick={() => asking.start(action, false)}>Run now</Button>
               {:else if !action.fired && action.approved}
                 <Button
                   size="sm"
                   disabled={busy}
                   title="Run it although the trigger does not hold"
-                  onclick={() => run(action, true)}
+                  onclick={() => asking.start(action, true)}
                 >
                   Run anyway
                 </Button>
@@ -297,6 +311,16 @@
     {/if}
   {/if}
 </section>
+
+{#if asking.asked}
+  <WorkspaceRunDialog
+    issue={asking.asked.issue}
+    action={asking.asked.action}
+    workspace={asking.asked.workspace}
+    oncancel={() => asking.cancel()}
+    onconfirm={() => asking.confirm()}
+  />
+{/if}
 
 <style>
   h4 {

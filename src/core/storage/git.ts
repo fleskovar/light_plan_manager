@@ -102,6 +102,11 @@ export function gitHead(dir: string): string | null {
   return git(dir, ['rev-parse', '--verify', '-q', 'HEAD']) ?? git(dir, ['hash-object', '-t', 'tree', '--stdin']);
 }
 
+/** The branch that the work tree of `dir` is on. Null outside a repository, or when no branch is checked out. */
+export function gitBranch(dir: string): string | null {
+  return git(dir, ['branch', '--show-current']) || null;
+}
+
 /** True when the repository of `dir` has the commit or tree `ref`. The empty tree always exists. */
 export function gitHasTree(dir: string, ref: string): boolean {
   return git(dir, ['rev-parse', '--verify', '-q', `${ref}^{tree}`]) !== null;

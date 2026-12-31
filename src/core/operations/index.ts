@@ -74,5 +74,6 @@ export * from './rollup.js';
 export * from './run-command.js';
 export * from './update.js';
 export * from './user.js';
+export * from './workspace.js';
 export * from './worktree.js';
 export * from './write-events.js';

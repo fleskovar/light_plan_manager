@@ -1,5 +1,6 @@
 import type {
   ActionDto,
+  ActionFolder,
   ActionInputDto,
   ActionMatch,
   ActionMode,
@@ -9,7 +10,7 @@ import type {
   Scalar,
   ValueTest,
 } from '$shared';
-import { DEFAULT_ACTION_TIMEOUT, describeTrigger, parseAction } from '$shared';
+import { DEFAULT_ACTION_FOLDER, DEFAULT_ACTION_TIMEOUT, describeTrigger, parseAction } from '$shared';
 
 /** The source choice of the form: a relation, or `issues` for a list of ids. */
 export type SourceChoice = ActionRelation | 'issues';
@@ -154,6 +155,7 @@ export class ActionFormState {
   attributes = $state<AttributeRow[]>([]);
   dates = $state<DateRow[]>([]);
   match = $state<ActionMatch>('all');
+  runIn = $state<ActionFolder>(DEFAULT_ACTION_FOLDER);
   run = $state('');
   prompt = $state('');
   timeout = $state(String(DEFAULT_ACTION_TIMEOUT));
@@ -183,6 +185,7 @@ export class ActionFormState {
     this.attributes = attributeRows(action?.when.attributes ?? {});
     this.dates = dateRows(action?.when.dates ?? {});
     this.match = action?.when.match ?? 'all';
+    this.runIn = action?.runIn ?? DEFAULT_ACTION_FOLDER;
     this.run = action?.run ?? '';
     this.prompt = action?.prompt ?? '';
     this.timeout = String(action?.timeout ?? DEFAULT_ACTION_TIMEOUT);
@@ -225,6 +228,8 @@ export class ActionFormState {
         dates: dateTests(this.dates),
         match: this.match,
       },
+      // Only a command has a folder. The default goes without the key, as in the file.
+      run_in: this.run.trim() && this.runIn !== DEFAULT_ACTION_FOLDER ? this.runIn : undefined,
       run: this.run.trim() || null,
       prompt: this.prompt.trim() || null,
       timeout: Number.isFinite(timeout) ? timeout : undefined,

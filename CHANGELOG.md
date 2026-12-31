@@ -9,6 +9,17 @@ A board created from an older template gets the change with
 
 ## Unreleased
 
+- The command of an action can run in the git worktree of the person or agent that
+  fires it. Set `run_in: workspace` on the action, or use `--run-in workspace` with
+  `lpm actions add`. Such an action fires only when the run names its issue, and the
+  brief of the issue lists it. The web app shows the folder and its git branch before
+  it fires the action. Update `lpm` for each person and agent of the board before you
+  use the key, because an older `lpm` ignores it. See [docs/actions.md](docs/actions.md).
+- **An action with an unknown key no longer fires.** `lpm check` names the key.
+  Earlier versions ignored it. Run `lpm check` after the update, and correct each
+  action that it reports.
+- The run log, `lpm actions run --json` and the MCP tool `run_actions` give the folder
+  of each command.
 - An issue can have completion conditions: files that must change, commands that
   must pass, and numbers that must grow. `lpm task done`, `finish_task` and
   `lpm queue agent` close the issue only when all of them pass. See

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ActionBadgeDto, ActionDto, IssueActionsDto, NodeDto } from '$shared';
+import type { ActionBadgeDto, ActionDto, ActionRunDto, BoardActionDto, IssueActionsDto, NodeDto } from '$shared';
 import { firedBetween } from '$lib/board/actions.js';
 import {
   ActionFormState,
@@ -10,7 +10,16 @@ import {
 } from '$features/actions/action-form.svelte.js';
 import type { WorkingNodes } from '$lib/board/working.js';
 import { applyChange } from '$lib/board/working.js';
-import { actionMark, declaredAttributes, holdsActions, triggerMarkTitle } from '$features/actions/model.js';
+import {
+  actionMark,
+  asksForFolder,
+  declaredAttributes,
+  firedTogether,
+  holdsActions,
+  runDueNotice,
+  triggerMarkTitle,
+} from '$features/actions/model.js';
+import { WorkspaceRun } from '$features/actions/workspace-run.svelte.js';
 import { ActionsEditor } from '$features/actions/actions-editor.svelte.js';
 import { actionsHash, parseRoute } from '$lib/app/router.svelte.js';
 import { actionsWindowName } from '$lib/app/actions-window.js';
@@ -73,6 +82,7 @@ describe('ActionFormState', () => {
     mode: 'auto',
     when: { source: ['LP-4', 'LP-6'], status: ['done'], flag: [], attributes: {}, dates: {}, match: 'any' },
     trigger: '',
+    runIn: 'project',
     run: 'git commit -am x',
     prompt: null,
     timeout: 60,
@@ -172,6 +182,7 @@ describe('the actions window', () => {
     mode: 'manual',
     when: { source: 'upstream', status: ['done'], flag: [], attributes: {}, dates: {}, match: 'all' },
     trigger: 'when every upstream issue is done',
+    runIn: 'project',
     run: null,
     prompt: `Prompt of ${id}`,
     timeout: 300,
@@ -279,5 +290,106 @@ describe('the actions window', () => {
     expect(editor.log.map((line) => line.at)).toEqual(['2026-11-03T10:00:00Z', '2026-11-01T10:00:00Z']);
     editor.startNew();
     expect(editor.log).toEqual([]);
+  });
+});
+
+describe('an action that runs in the workspace', () => {
+  const action = (id: string, extra: Partial<BoardActionDto> = {}): BoardActionDto => ({
+    id,
+    title: id,
+    mode: 'manual',
+    when: { source: 'self', status: ['done'], flag: [], attributes: {}, dates: {}, match: 'all' },
+    trigger: 'when this issue is done',
+    runIn: 'project',
+    run: 'make report',
+    prompt: null,
+    timeout: 300,
+    fired: null,
+    state: 'due',
+    met: true,
+    sources: [],
+    matched: [],
+    approved: true,
+    problems: [],
+    issue: 'LP-5',
+    issueTitle: 'Story',
+    ...extra,
+  });
+  const run = (outcome: ActionRunDto['outcome']): ActionRunDto => ({
+    issue: 'LP-5',
+    issueTitle: 'Story',
+    action: 'a',
+    title: 'a',
+    mode: 'manual',
+    outcome,
+    sources: [],
+    prompt: null,
+    folder: null,
+    exitCode: null,
+    output: '',
+    error: null,
+  });
+
+  it('asks for the folder first, and "Run due actions" leaves it out', () => {
+    const here = action('here', { runIn: 'workspace' });
+    expect(asksForFolder(here)).toBe(true);
+    expect(asksForFolder(action('there'))).toBe(false);
+    expect(firedTogether([here, action('there'), action('later', { state: 'waiting' })]).map((entry) => entry.id)).toEqual(['there']);
+  });
+
+  it('fires only after the person accepts the folder', async () => {
+    const ran: string[] = [];
+    let issue = 'LP-5';
+    const asking = new WorkspaceRun({
+      issue: () => issue,
+      folder: async () => ({ folder: '/work/shop', branch: 'main' }),
+      run: async (target, force) => void ran.push(`${target.id} ${force}`),
+      onerror: (error) => {
+        throw error;
+      },
+    });
+
+    await asking.start(action('there'), false);
+    expect(ran).toEqual(['there false']);
+    expect(asking.asked).toBeNull();
+
+    const here = action('here', { runIn: 'workspace' });
+    await asking.start(here, true);
+    expect(asking.asked).toMatchObject({ issue: 'LP-5', workspace: { folder: '/work/shop', branch: 'main' } });
+    asking.cancel();
+    await asking.confirm();
+    expect(ran).toEqual(['there false']);
+
+    await asking.start(here, true);
+    await asking.confirm();
+    expect(ran).toEqual(['there false', 'here true']);
+    expect(asking.asked).toBeNull();
+
+    // The person selects a different issue before the server answers.
+    const late = asking.start(here, false);
+    issue = 'LP-6';
+    await late;
+    expect(asking.asked).toBeNull();
+  });
+
+  it('is not counted as fired in the notice', () => {
+    expect(runDueNotice([])).toBe('No action was due');
+    expect(runDueNotice([run('ok'), run('approval')])).toBe('Fired 1 action');
+    expect(runDueNotice([run('needs_issue')])).toBe('Fired no action. 1 must run from its issue');
+    expect(runDueNotice([run('ok'), run('needs_issue'), run('needs_issue')])).toBe('Fired 1 action. 2 must run from their issue');
+  });
+
+  it('keeps its folder in the form, and the form names an auto mode as a problem', () => {
+    const form = new ActionFormState();
+    form.load(action('here', { runIn: 'workspace' }));
+    expect(form.toInput().run_in).toBe('workspace');
+    expect(form.problems).toEqual([]);
+    form.mode = 'auto';
+    expect(form.problems.join()).toMatch(/needs "mode: manual"/);
+    form.mode = 'manual';
+    form.run = '';
+    form.prompt = 'Write it.';
+    expect(form.toInput().run_in).toBeUndefined();
+    expect(form.problems).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import type {
   ActionInputDto,
   ActionMode,
   ActionRunDto,
+  ActionWorkspaceDto,
   ApiErrorBody,
   BoardActionsDto,
   IssueActionsDto,
@@ -366,6 +367,9 @@ export const api = {
 
   runDueActions: (mode?: ActionMode): Promise<{ runs: ActionRunDto[] }> =>
     request('/api/actions/run', send('POST', { mode })),
+
+  /** The folder where the server runs an action with `run_in: workspace`, and its git branch. */
+  actionWorkspace: (): Promise<ActionWorkspaceDto> => request('/api/actions/workspace'),
 
   issueActions: (id: string): Promise<IssueActionsDto> =>
     request(`/api/documents/${encodeURIComponent(id)}/actions`),

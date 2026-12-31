@@ -133,6 +133,7 @@ export function buildAction(
     title: input.title,
     mode: input.mode,
     when: input.when,
+    run_in: input.run_in,
     run: input.run ?? undefined,
     prompt: input.prompt ?? undefined,
     timeout: input.timeout,

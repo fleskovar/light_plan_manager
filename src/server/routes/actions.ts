@@ -1,15 +1,17 @@
 import type { BoardPaths, LoadedBoard } from '../../core/index.js';
 import {
   approveActions,
+  defaultWorkspace,
   findIssue,
   findRegistryTemplate,
+  gitBranch,
   readIssueActions,
   removeAction,
   resetAction,
   runActions,
   saveAction,
 } from '../../core/index.js';
-import type { ActionInputDto, ActionMode, ActionRunDto, IssueActionsDto } from '../../shared/index.js';
+import type { ActionInputDto, ActionMode, ActionRunDto, ActionWorkspaceDto, IssueActionsDto } from '../../shared/index.js';
 import { emptyIssueActions, toBoardActions, toIssueActions } from '../../sync/index.js';
 import { readBoard } from '../board-cache.js';
 import { pullBeforeWrite } from '../git.js';
@@ -44,6 +46,14 @@ export function actionRoutes(router: Router, paths: BoardPaths): void {
 
   router.get('/api/actions', ({ res }) => {
     sendJson(res, 200, toBoardActions(readBoard(paths)));
+  });
+
+  // `lpm ui` usually runs in the main checkout, and the work can be in a
+  // worktree. The web app shows this folder before it fires an action there.
+  router.get('/api/actions/workspace', ({ res }) => {
+    const folder = defaultWorkspace(paths);
+    const workspace: ActionWorkspaceDto = { folder, branch: gitBranch(folder) };
+    sendJson(res, 200, workspace);
   });
 
   router.post('/api/actions/run', async ({ req, res }) => {

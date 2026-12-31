@@ -1,4 +1,3 @@
-import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import type {
   CompletionRecord,
@@ -36,11 +35,10 @@ import {
 import { BoardError, ConditionsNotReadyError, ConflictError } from '../errors.js';
 import type { Issue } from '../model/types.js';
 import { appendActivityEntry } from '../storage/activity.js';
-import { samePath } from '../storage/central.js';
 import type { ConditionFile } from '../storage/conditions.js';
 import { conditionsFilePath, readConditionFile, writeConditionFile } from '../storage/conditions.js';
 import { nowIso } from '../storage/document.js';
-import { gitDifferences, gitHasTree, gitHead, gitMainWorktree, gitTopLevel } from '../storage/git.js';
+import { gitDifferences, gitHasTree, gitHead } from '../storage/git.js';
 import { LPM_DIR, displayPath } from '../storage/paths.js';
 import type { BoardPaths } from '../storage/paths.js';
 import { actionAuthor, approveCommands, isCommandApproved } from './actions.js';
@@ -53,6 +51,7 @@ import { assertReviewClosable } from './review.js';
 import { propagateStatus } from './rollup.js';
 import { runCommand } from './run-command.js';
 import { boardWrite, writeDocument } from './shared.js';
+import { defaultWorkspace } from './workspace.js';
 
 /**
  * Completion conditions: writing them, taking the baseline, running them, and
@@ -76,34 +75,6 @@ export interface ConditionRunOptions {
   by?: string;
   /** Called before a command starts, so that a front end can say what it waits for. */
   onStart?: (condition: ConditionDef, issue: Issue) => void;
-}
-
-/**
- * The workspace of a command that runs in `cwd`: the git worktree when `cwd` is
- * in one that uses this board, else the project folder of the board.
- *
- * A worktree can use a board in two ways: through `lpm worktree link`, or
- * because it is a folder below the main checkout. `paths.root` is the main
- * checkout in both cases, and the work is not there.
- */
-export function defaultWorkspace(paths: BoardPaths, cwd: string = process.cwd()): string {
-  if (paths.linkedFrom) return paths.linkedFrom;
-  const top = gitTopLevel(cwd);
-  if (!top) return paths.root;
-  const main = gitMainWorktree(cwd);
-  const project = gitTopLevel(paths.root);
-  if (!main || !project || samePath(top, main) || !samePath(main, project)) return paths.root;
-  // The project can be a folder inside the repository. git answers with real paths.
-  const inside = path.relative(real(main), real(paths.root));
-  return inside.startsWith('..') ? paths.root : path.join(top, inside);
-}
-
-function real(folder: string): string {
-  try {
-    return realpathSync(folder);
-  } catch {
-    return path.resolve(folder);
-  }
 }
 
 function requireIssue(board: LoadedBoard, id: string): Issue {

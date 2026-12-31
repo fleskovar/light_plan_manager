@@ -16,8 +16,9 @@ import {
   templateActions,
 } from '../../core/index.js';
 import type { ActionInputDto, ActionRunDto, ActionState } from '../../shared/index.js';
-import { ACTION_RELATIONS, describeTrigger } from '../../shared/index.js';
+import { ACTION_RELATIONS, describeTrigger, runActionCommand } from '../../shared/index.js';
 import { parseAttrFlags, parseDateFlags } from '../action-flags.js';
+import { workspaceOf } from '../conditions.js';
 import { requireBoard } from '../context.js';
 import { bold, cyan, dim, green, out, pad, plural, red, reportError, yellow } from '../ui.js';
 
@@ -29,7 +30,8 @@ Usage
   lpm actions add <issue> <action> --status | --flag | --attr | --date ... [options]
   lpm actions edit <issue> <action> [options]
   lpm actions rm <issue> <action>
-  lpm actions run [<issue> [<action>]] [--mode manual|auto] [--force] [--dry-run] [--quiet] [--json]
+  lpm actions run [<issue> [<action>]] [--mode manual|auto] [--force] [--dry-run]
+                  [--workspace <dir>] [--quiet] [--json]
   lpm actions reset <issue> [<action>]
   lpm actions approve [<issue> [<action>]]
 
@@ -37,7 +39,7 @@ An issue keeps its actions in _actions.md beside its _issue.md. Each action
 has a trigger: a set of source issues and a condition on their status, flag,
 attributes or dates.
 When the trigger holds and the action has not fired, "lpm actions run" fires
-it: it runs the command in the project folder, or prints the prompt, or both.
+it: it runs the command, or prints the prompt, or both.
 The run is recorded in the key "fired" of the action and in the run log at the
 end of _actions.md. A fired action does not fire again until you reset it.
 
@@ -47,6 +49,15 @@ Modes
   auto     Also fires after each change that lpm makes to the board through
            the CLI, the MCP server or "lpm ui". Set LPM_AUTO_ACTIONS=0 to turn
            that off for one shell.
+
+Folders (--run-in)
+  project    The command runs in the project folder of the board, which is the
+             main checkout when a git worktree uses the board. The default.
+  workspace  The command runs in the folder where the files of the work change:
+             the git worktree that you run lpm in, else the project folder.
+             Such an action needs the mode manual, and it fires only when the
+             run names its issue: lpm actions run <issue>. A run without an
+             issue reports it as "needs issue" and does not fire it.
 
 A command runs only after a person on this checkout approved it. "add" and
 "edit" approve the command that you type. "approve" approves the commands
@@ -70,7 +81,8 @@ Options of "add" and "edit"
                           period.starts, period.ends and the date attributes
       --match <all|any>   all (default): every source issue must meet the
                           condition. any: one is enough
-      --run <command>     A shell command, run in the project folder
+      --run <command>     A shell command
+      --run-in <folder>   project (default) or workspace: where the command runs
       --prompt <text>     Instructions for the agent or the person who runs it
       --prompt-file <p>   Read the prompt from a file ("-" for stdin)
       --timeout <s>       Seconds the command may run (default 300)
@@ -79,7 +91,10 @@ Options of "run"
       --mode <mode>       Fire only the actions of this mode
       --force             Fire the named actions whether or not their trigger holds
       --dry-run           Print what is due and fire nothing
-      --quiet             Print nothing when no action fired (for agent hooks)
+      --workspace <dir>   The folder for actions with --run-in workspace.
+                          Needs an issue
+      --quiet             Print nothing when no action fired (for agent hooks).
+                          Leaves out the actions that need an issue
       --json              Print the runs as JSON
 
 An empty value clears a list on "edit": --status "", --attr "", --date "".
@@ -99,6 +114,9 @@ Examples
   lpm actions add LP-20 support --source LP-19 --flag help \\
       --prompt "LP-19 asks for support. Read its comments and offer help."
   lpm actions add LP-30 due-soon --attr "priority=high,critical"       --date "needed_by<=today+2" --prompt "LP-30 is due in two days."
+  lpm actions add LP-15 report --status in_progress --run-in workspace \\
+      --run "./scripts/report.sh"
+  lpm actions run LP-15 report
   lpm actions run --quiet
   lpm actions reset LP-12 commit`;
 
@@ -152,7 +170,10 @@ function printAction(held: HeldAction): void {
   const { action } = held;
   out(`  ${bold(pad(action.id, 16))} ${pad(action.mode, 7)} ${stateLabel(held.state)} ${action.title}`);
   out(dim(`    ${describeTrigger(action.when)}`));
-  if (action.run) out(dim(`    run: ${action.run}${held.approved ? '' : '  (not approved on this checkout)'}`));
+  if (action.run) {
+    out(dim(`    run: ${action.run}${held.approved ? '' : '  (not approved on this checkout)'}`));
+    out(dim(`    run in: ${action.runIn}`));
+  }
   if (action.prompt) out(dim(`    prompt: ${action.prompt.split('\n')[0]}`));
   if (action.fired) {
     const code = action.fired.exitCode === null ? '' : `, exit ${action.fired.exitCode}`;
@@ -257,6 +278,7 @@ function save(args: string[], as: 'create' | 'update'): number {
       flag: { type: 'string' },
       match: { type: 'string' },
       run: { type: 'string' },
+      'run-in': { type: 'string' },
       prompt: { type: 'string' },
       'prompt-file': { type: 'string' },
       timeout: { type: 'string' },
@@ -280,6 +302,10 @@ function save(args: string[], as: 'create' | 'update'): number {
   const source = values.source === undefined ? undefined : relation ? values.source : splitList(values.source);
   const timeout = values.timeout === undefined ? undefined : Number(values.timeout);
   const prompt = readPrompt(values.prompt, values['prompt-file']);
+  // An empty value removes the command or the prompt.
+  const run = values.run === undefined ? current?.run : values.run || null;
+  // Only a command has a folder, so the folder goes when the command goes.
+  const runIn = values['run-in'] ?? (run && current?.run ? current.runIn : undefined);
   const input: ActionInputDto = {
     id: actionId,
     title: values.title ?? current?.title,
@@ -292,8 +318,8 @@ function save(args: string[], as: 'create' | 'update'): number {
       dates: parseDateFlags(values.date) ?? current?.when.dates,
       match: (values.match ?? current?.when.match) as ActionInputDto['when']['match'],
     },
-    // An empty value removes the command or the prompt.
-    run: values.run === undefined ? current?.run : values.run || null,
+    run_in: runIn as ActionInputDto['run_in'],
+    run,
     prompt: prompt === undefined ? current?.prompt : prompt || null,
     timeout: timeout ?? current?.timeout,
   };
@@ -301,6 +327,9 @@ function save(args: string[], as: 'create' | 'update'): number {
   const result = saveAction(board, issueId, input, { as, approve: true });
   out(`${green(as === 'create' ? 'Added' : 'Changed')} action ${bold(result.action.id)} of ${bold(issueId)}`);
   out(dim(`  ${result.action.mode}, ${describeTrigger(result.action.when)}`));
+  if (result.action.runIn === 'workspace') {
+    out(dim(`  It runs in the workspace. Fire it there with "${runActionCommand(issueId, actionId)}".`));
+  }
   if (result.action.fired) out(dim(`  It has fired. Run "lpm actions reset ${issueId} ${actionId}" to let it fire again.`));
   return 0;
 }
@@ -339,15 +368,26 @@ function approve(args: string[]): number {
   return 0;
 }
 
+/** The outcomes that a person reads in other words. */
+const OUTCOME_LABELS: Partial<Record<ActionRunDto['outcome'], string>> = {
+  approval: 'needs approval',
+  needs_issue: 'needs issue',
+};
+
 function printRun(run: ActionRunDto): void {
-  const colour = run.outcome === 'failed' ? red : run.outcome === 'approval' ? yellow : run.outcome === 'due' ? cyan : green;
+  const waits = run.outcome === 'approval' || run.outcome === 'needs_issue';
+  const colour = run.outcome === 'failed' ? red : waits ? yellow : run.outcome === 'due' ? cyan : green;
   out(`${bold(run.issue)} ${run.action}  ${run.title}  ${dim(`(${run.mode})`)}`);
-  const parts: string[] = [colour(run.outcome === 'approval' ? 'needs approval' : run.outcome)];
+  const parts: string[] = [colour(OUTCOME_LABELS[run.outcome] ?? run.outcome)];
   if (run.exitCode !== null) parts.push(`exit ${run.exitCode}`);
   if (run.sources.length) parts.push(`trigger ${run.sources.join(', ')}`);
   out(`  ${parts.join(dim(' · '))}`);
+  if (run.folder) out(dim(`  folder ${run.folder}`));
   if (run.error) out(red(`  ${run.error}`));
   if (run.outcome === 'approval') out(dim(`  Read the command, then run "lpm actions approve ${run.issue} ${run.action}".`));
+  if (run.outcome === 'needs_issue') {
+    out(dim(`  It runs in the workspace. In the folder of that work, run "${runActionCommand(run.issue, run.action)}".`));
+  }
   const output = run.output.trimEnd().split('\n').slice(-12).filter(Boolean);
   for (const line of output) out(dim(`  | ${line}`));
   // Prompts go out whole and undimmed: an agent hook reads them as instructions.
@@ -366,6 +406,7 @@ function fire(args: string[]): number {
       mode: { type: 'string' },
       force: { type: 'boolean' },
       'dry-run': { type: 'boolean' },
+      workspace: { type: 'string' },
       quiet: { type: 'boolean' },
       json: { type: 'boolean' },
     },
@@ -382,11 +423,14 @@ function fire(args: string[]): number {
     mode: values.mode as 'manual' | 'auto' | undefined,
     force: values.force,
     dryRun: values['dry-run'],
+    workspace: values.workspace === undefined ? undefined : workspaceOf(board, values.workspace),
     onStart: (held) => {
       if (!values.json && !values.quiet) out(dim(`Running ${held.holder.id} ${held.action.id}: ${held.action.run}`));
     },
   })
-    .then((runs) => {
+    .then((all) => {
+      // A hook runs this for one agent, and the action belongs to the agent of its issue.
+      const runs = values.quiet ? all.filter((entry) => entry.outcome !== 'needs_issue') : all;
       if (runs.some((entry) => entry.outcome === 'failed')) process.exitCode = 1;
       if (values.json) {
         out(JSON.stringify(runs, null, 2));

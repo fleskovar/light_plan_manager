@@ -11,6 +11,7 @@ import type { BoardPaths } from '../storage/paths.js';
 import { actionAuthor } from './actions.js';
 import { runCommand } from './run-command.js';
 import { boardWrite } from './shared.js';
+import { defaultWorkspace } from './workspace.js';
 import { muteWriteNotes, onBoardWritten } from './write-events.js';
 
 /**
@@ -18,7 +19,7 @@ import { muteWriteNotes, onBoardWritten } from './write-events.js';
  *
  * `runActions` fires each due action once, in board order. For an action with
  * a command, it writes a claim first (the key `fired` with the result
- * `running`), releases the lock, runs the command in the project folder, and
+ * `running`), releases the lock, runs the command in its folder, and
  * then records the result and appends a log entry. The claim is a test and set
  * under the board lock, so two runners never start one command twice. An
  * action with only a prompt is claimed and recorded in one write.
@@ -26,6 +27,12 @@ import { muteWriteNotes, onBoardWritten } from './write-events.js';
  * A command runs only when its digest is in `approved_commands` of
  * `.lpm/local.json`. Without that rule, a command that arrived through
  * `lpm git pull` would run on the next write of anybody on the team.
+ *
+ * The command runs in the project folder, or with `run_in: workspace` in the
+ * worktree of the caller. Such an action fires only when the run names its
+ * issue. An agent hook runs `lpm actions run` without an issue, so the hook of
+ * one agent would otherwise fire the action of a different agent in the wrong
+ * worktree, and use its only run.
  *
  * `enableAutoActions` connects the runner to `withBoardWrite`: after each
  * write, it runs the due actions whose mode is `auto`. The CLI turns it on for
@@ -43,6 +50,11 @@ export interface RunActionsOptions {
   force?: boolean;
   /** Report what is due and fire nothing. */
   dryRun?: boolean;
+  /**
+   * The folder for the commands of actions with `run_in: workspace`. Needs
+   * `issue`. Defaults to `defaultWorkspace(board.paths)`.
+   */
+  workspace?: string;
   /** The date that `today` in a date test names, `YYYY-MM-DD`. Defaults to the UTC date now. */
   today?: string;
   /** Who the run is recorded as. Defaults to the resource of this checkout, else the git identity. */
@@ -54,6 +66,12 @@ export interface RunActionsOptions {
 function select(board: LoadedBoard, options: RunActionsOptions): HeldAction[] {
   if ((options.action || options.force) && !options.issue) {
     throw new BoardError('Name the issue of the action', ['Usage: lpm actions run <issue> [<action>]']);
+  }
+  if (options.workspace !== undefined && !options.issue) {
+    throw new BoardError('A workspace needs the issue of the action', [
+      'A run without an issue fires no action with run_in: workspace.',
+      'Usage: lpm actions run <issue> [<action>] --workspace <dir>',
+    ]);
   }
   const issue = options.issue ? board.byId.get(options.issue) : undefined;
   if (options.issue && !issue) throw new BoardError(`No issue with id "${options.issue}"`);
@@ -82,6 +100,7 @@ function report(held: HeldAction, outcome: ActionRunDto['outcome'], extra: Parti
     outcome,
     sources: held.matched.map((issue) => issue.id),
     prompt: held.action.prompt,
+    folder: null,
     exitCode: null,
     output: '',
     error: null,
@@ -139,6 +158,13 @@ function logLines(by: string, held: HeldAction, extra: string[] = []): string[] 
   );
 }
 
+/** The folder where the command of an action runs. Null for an action without a command. */
+function folderOf(board: LoadedBoard, held: HeldAction, options: RunActionsOptions): string | null {
+  if (!held.action.run) return null;
+  if (held.action.runIn === 'project') return board.paths.root;
+  return options.workspace ?? defaultWorkspace(board.paths);
+}
+
 async function fire(board: LoadedBoard, held: HeldAction, by: string, options: RunActionsOptions): Promise<ActionRunDto> {
   const { action } = held;
   const sources = held.matched.map((issue) => issue.id);
@@ -159,9 +185,10 @@ async function fire(board: LoadedBoard, held: HeldAction, by: string, options: R
     return report(held, done ? 'delivered' : 'taken');
   }
 
+  const folder = folderOf(board, held, options)!;
   if (!writeFired(board, held, firedAs('running'), { claim: true })) return report(held, 'taken');
   options.onStart?.(held);
-  const result = await runCommand(action.run, { cwd: board.paths.root, env: envFor(board, held), timeout: action.timeout });
+  const result = await runCommand(action.run, { cwd: folder, env: envFor(board, held), timeout: action.timeout });
   const ok = result.exitCode === 0 && result.error === null;
   const fired = firedAs(ok ? 'ok' : 'failed', result.exitCode);
   writeFired(board, held, fired, {
@@ -172,6 +199,7 @@ async function fire(board: LoadedBoard, held: HeldAction, by: string, options: R
       result: fired.result,
       lines: logLines(by, held, [
         `Command: \`${action.run.replace(/`/g, "'")}\``,
+        `Folder: ${folder}`,
         `Exit code: ${result.exitCode ?? 'none'}.${result.error ? ` ${result.error}` : ''}`,
       ]),
       prompt: action.prompt,
@@ -179,6 +207,7 @@ async function fire(board: LoadedBoard, held: HeldAction, by: string, options: R
     },
   });
   return report(held, fired.result === 'ok' ? 'ok' : 'failed', {
+    folder,
     exitCode: result.exitCode,
     output: result.output,
     error: result.error,
@@ -191,8 +220,12 @@ export async function runActions(board: LoadedBoard, options: RunActionsOptions 
   const by = options.by ?? actionAuthor(board);
   const runs: ActionRunDto[] = [];
   for (const held of selected) {
-    if (held.action.run && !held.approved) runs.push(report(held, 'approval'));
-    else if (options.dryRun) runs.push(report(held, 'due'));
+    if (held.action.runIn === 'workspace' && !options.issue) {
+      // No prompt either: the reader can be an agent that works on a different issue.
+      runs.push(report(held, 'needs_issue', { prompt: null }));
+    } else if (held.action.run && !held.approved) {
+      runs.push(report(held, 'approval', { folder: folderOf(board, held, options) }));
+    } else if (options.dryRun) runs.push(report(held, 'due', { folder: folderOf(board, held, options) }));
     else runs.push(await fire(board, held, by, options));
   }
   return runs;

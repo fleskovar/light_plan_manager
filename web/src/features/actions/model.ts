@@ -1,4 +1,16 @@
-import type { ActionBadgeDto, ActionState, ActionTriggerRefDto, ConfigDto, IssueDto, NodeDto, TemplateDto } from '$shared';
+import type {
+  ActionBadgeDto,
+  ActionDto,
+  ActionOutcome,
+  ActionRunDto,
+  ActionState,
+  ActionTriggerRefDto,
+  BoardActionDto,
+  ConfigDto,
+  IssueDto,
+  NodeDto,
+  TemplateDto,
+} from '$shared';
 
 /**
  * What an issue card and the panel say about actions. Pure, so the web tests
@@ -39,6 +51,32 @@ export function actionMark(actions: readonly ActionBadgeDto[]): ActionMark | nul
     tone,
     title: `${actions.length === 1 ? 'Action' : `${actions.length} actions`}\n${lines.join('\n')}`,
   };
+}
+
+/** What a run did, in the words of a notice. */
+export function outcomeText(outcome: ActionOutcome): string {
+  if (outcome === 'approval') return 'needs approval';
+  return outcome === 'needs_issue' ? 'runs in the workspace, so run it from its issue' : outcome;
+}
+
+/** True when the Run button must first show the folder where the command would run. */
+export function asksForFolder(action: Pick<ActionDto, 'run' | 'runIn'>): boolean {
+  return action.run !== null && action.runIn === 'workspace';
+}
+
+/** The due actions that "Run due actions" fires. A workspace action needs a run that names its issue. */
+export function firedTogether(actions: readonly BoardActionDto[]): BoardActionDto[] {
+  return actions.filter((action) => action.state === 'due' && action.problems.length === 0 && !asksForFolder(action));
+}
+
+/** The notice after "Run due actions": how many actions fired, and how many still wait for their issue. */
+export function runDueNotice(runs: readonly ActionRunDto[]): string {
+  const waiting = runs.filter((run) => run.outcome === 'needs_issue').length;
+  const fired = runs.filter((run) => run.outcome !== 'approval' && run.outcome !== 'needs_issue').length;
+  const text = fired ? `Fired ${fired} action${fired === 1 ? '' : 's'}` : 'No action was due';
+  if (!waiting) return text;
+  const rest = `${waiting} must run from ${waiting === 1 ? 'its' : 'their'} issue`;
+  return fired ? `${text}. ${rest}` : `Fired no action. ${rest}`;
 }
 
 export function triggerMarkTitle(refs: readonly ActionTriggerRefDto[]): string {

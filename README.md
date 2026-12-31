@@ -1448,6 +1448,11 @@ web app. `auto` also fires after each change that the CLI, the MCP server or
 `lpm ui` makes. A manual action suits a prompt for a person or an agent. An
 agent hook can call `lpm actions run --quiet` after each turn.
 
+A command runs in the project folder. With `--run-in workspace`, it runs in the git
+worktree of the person or agent that fires it. Such an action is `manual`, and it
+fires only when the run names its issue: `lpm actions run LP-15 report`. The brief
+of the issue lists it.
+
 A command runs only after a person on this checkout approved it, so a command
 that arrives through `lpm git pull` or from an agent does not run by itself.
 `lpm actions add` and the web app approve the command that you type.

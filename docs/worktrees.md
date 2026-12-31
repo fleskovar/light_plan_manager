@@ -87,6 +87,11 @@ the board exactly as in the main checkout. `lpm store` prints one more line,
 into the worktree and pass the worktree as `--root`, so that the MCP server in
 the worktree follows the link.
 
+The command of an action runs in the project folder, and thus in the main checkout.
+Set `run_in: workspace` on the action to run its command in the worktree. See
+[actions.md](actions.md#the-folder-of-the-command). The command of a condition
+always runs in the worktree.
+
 A link to a folder without `.lpm/config.yml`, or to a folder whose config is
 another link, fails with an error that names both folders. A command does not
 fall back to another board.

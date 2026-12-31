@@ -21,6 +21,7 @@ export function toActionDto(held: HeldAction): ActionDto {
     mode: action.mode,
     when: action.when,
     trigger: describeTrigger(action.when),
+    runIn: action.runIn,
     run: action.run,
     prompt: action.prompt,
     timeout: action.timeout,

@@ -36,6 +36,24 @@ export type ActionMode = (typeof ACTION_MODES)[number];
 export const DEFAULT_ACTION_MODE: ActionMode = 'manual';
 
 /**
+ * The folder where the command of an action runs. `project` is the project
+ * folder of the board. `workspace` is the folder where the files of the work
+ * change, which is the git worktree of an agent that has one.
+ */
+export const ACTION_FOLDERS = ['project', 'workspace'] as const;
+export type ActionFolder = (typeof ACTION_FOLDERS)[number];
+
+/** The folder of a definition that names none. */
+export const DEFAULT_ACTION_FOLDER: ActionFolder = 'project';
+
+/**
+ * The keys that one entry of `actions` can hold. An unknown key is a problem,
+ * because a typo in `run_in` would otherwise run the command in the project
+ * folder, and the command can still end with exit code 0.
+ */
+const ACTION_KEYS: readonly string[] = ['id', 'title', 'mode', 'when', 'run_in', 'run', 'prompt', 'timeout', 'fired'];
+
+/**
  * The issues a trigger reads, named by their relation to the issue that holds
  * the action. `upstream` reads the issues in `depends_on`, `downstream` reads
  * the issues whose `depends_on` names the holder, `parent` reads the parent
@@ -103,7 +121,9 @@ export interface ActionDef {
   title: string;
   mode: ActionMode;
   when: ActionTrigger;
-  /** A shell command, run in the project folder. */
+  /** The folder of the command: the key `run_in`. An action without a command holds the default. */
+  runIn: ActionFolder;
+  /** A shell command, run in the folder that `runIn` names. */
   run: string | null;
   /** Instructions for the agent or the person who runs the action. */
   prompt: string | null;
@@ -282,11 +302,28 @@ export function parseAction(raw: unknown): ParsedAction {
     else problems.push(`"mode" must be ${ACTION_MODES.join(' or ')}.`);
   }
 
+  const unknown = Object.keys(raw).filter((key) => raw[key] !== undefined && !ACTION_KEYS.includes(key));
+  if (unknown.length) {
+    problems.push(`Unknown key "${unknown.join('", "')}". An action can hold ${ACTION_KEYS.join(', ')}.`);
+  }
+
   const run = text(raw.run);
   const prompt = text(raw.prompt);
   if (raw.run !== undefined && raw.run !== null && typeof raw.run !== 'string') problems.push('"run" must be text.');
   if (raw.prompt !== undefined && raw.prompt !== null && typeof raw.prompt !== 'string') problems.push('"prompt" must be text.');
   if (!run && !prompt) problems.push('An action must have a "run" command, a "prompt", or both.');
+
+  let runIn: ActionFolder = DEFAULT_ACTION_FOLDER;
+  if (raw.run_in !== undefined) {
+    if (!oneOf(ACTION_FOLDERS, raw.run_in)) problems.push(`"run_in" must be ${ACTION_FOLDERS.join(' or ')}.`);
+    else if (!run) problems.push('"run_in" needs a "run" command, because it names the folder of the command.');
+    else runIn = raw.run_in;
+  }
+  if (runIn === 'workspace' && mode === 'auto') {
+    problems.push(
+      '"run_in: workspace" needs "mode: manual". The next write of any person or agent fires an auto action, so its folder would depend on who made that write.',
+    );
+  }
 
   let timeout = DEFAULT_ACTION_TIMEOUT;
   if (raw.timeout !== undefined) {
@@ -300,6 +337,7 @@ export function parseAction(raw: unknown): ParsedAction {
       title: text(raw.title) ?? id,
       mode,
       when: parseTrigger(raw.when, problems),
+      runIn,
       run,
       prompt,
       timeout,
@@ -334,6 +372,7 @@ export function actionToRecord(action: ActionDef): Record<string, unknown> {
   if (action.title !== action.id) record.title = action.title;
   record.mode = action.mode;
   record.when = when;
+  if (action.runIn !== DEFAULT_ACTION_FOLDER) record.run_in = action.runIn;
   if (action.run) record.run = action.run;
   if (action.prompt) record.prompt = action.prompt;
   if (action.timeout !== DEFAULT_ACTION_TIMEOUT) record.timeout = action.timeout;
@@ -389,6 +428,11 @@ export function describeTrigger(trigger: ActionTrigger): string {
   return `when ${source} ${states.join(' and ')}, where ${tests.join(' and ')}`;
 }
 
+/** The command that fires an action from the worktree of its issue, for a hint and for the brief. */
+export function runActionCommand(issue: string, action: string): string {
+  return `lpm actions run ${issue} ${action}`;
+}
+
 // -- what crosses the wire ---------------------------------------------------
 
 /** One action on an issue card: enough for the badge and its tooltip. */
@@ -417,6 +461,7 @@ export interface ActionDto {
   when: ActionTrigger;
   /** `describeTrigger(when)`, so every front end prints the same sentence. */
   trigger: string;
+  runIn: ActionFolder;
   run: string | null;
   prompt: string | null;
   timeout: number;
@@ -432,6 +477,13 @@ export interface ActionDto {
   approved: boolean;
   /** What is wrong with the definition. The runner does not fire an action with problems. */
   problems: string[];
+}
+
+/** The workspace of a process that serves the board for its full life, such as `lpm ui`. */
+export interface ActionWorkspaceDto {
+  folder: string;
+  /** The git branch that the folder is on. Null outside a repository, or when no branch is checked out. */
+  branch: string | null;
 }
 
 /** One entry of the run log in the body of `_actions.md`. */
@@ -481,6 +533,8 @@ export interface ActionInputDto {
     dates?: Record<string, unknown>;
     match?: ActionMatch;
   };
+  /** Only with a command. Absent: the project folder. */
+  run_in?: ActionFolder;
   run?: string | null;
   prompt?: string | null;
   timeout?: number;
@@ -493,8 +547,10 @@ export interface ActionInputDto {
  * - `approval`: the trigger holds, but the command is not approved. Nothing ran.
  * - `taken`: another runner fired the action first. Nothing ran.
  * - `due`: a dry run found the action due. Nothing ran.
+ * - `needs_issue`: the action is due and its command runs in the workspace, but
+ *   the run named no issue. Nothing ran, and the action stays due.
  */
-export const ACTION_OUTCOMES = ['ok', 'failed', 'delivered', 'approval', 'taken', 'due'] as const;
+export const ACTION_OUTCOMES = ['ok', 'failed', 'delivered', 'approval', 'taken', 'due', 'needs_issue'] as const;
 export type ActionOutcome = (typeof ACTION_OUTCOMES)[number];
 
 export interface ActionRunDto {
@@ -506,8 +562,13 @@ export interface ActionRunDto {
   outcome: ActionOutcome;
   /** The source issues that met the trigger. */
   sources: string[];
-  /** The prompt of the action, for the agent or the person who ran it. */
+  /** The prompt of the action, for the agent or the person who ran it. Null with `needs_issue`. */
   prompt: string | null;
+  /**
+   * The folder where the command ran, or where it would run after an approval
+   * or without `dryRun`. Null without a command, and with `needs_issue`.
+   */
+  folder: string | null;
   exitCode: number | null;
   /** What the command wrote to stdout and stderr, shortened to the last part. */
   output: string;

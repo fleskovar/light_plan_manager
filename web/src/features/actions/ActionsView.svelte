@@ -3,12 +3,13 @@
   import { api } from '$lib/api/client.js';
   import Button from '$lib/ui/Button.svelte';
   import { useWorkspace } from '$lib/workspace/workspace.svelte.js';
-  import { STATE_LABELS } from './model.js';
+  import { STATE_LABELS, asksForFolder, firedTogether, runDueNotice } from './model.js';
 
   /**
    * The Actions tab of the drawer: every action on the board, one row each,
    * with the button that fires the due ones. A row selects its issue, and the
-   * side panel holds the buttons for one action.
+   * side panel holds the buttons for one action. An action that runs in the
+   * workspace fires only from there, because the run must name its issue.
    *
    * The list is read again whenever an action badge on the board changes, so
    * an auto action that fired on the server shows here without a click.
@@ -39,6 +40,7 @@
   });
 
   const due = $derived(actions.filter((action) => action.state === 'due' && action.problems.length === 0));
+  const runnable = $derived(firedTogether(actions));
   const waiting = $derived(actions.filter((action) => action.state === 'approval'));
 
   async function runDue(): Promise<void> {
@@ -46,8 +48,7 @@
     busy = true;
     try {
       runs = (await api.runDueActions()).runs;
-      const fired = runs.filter((run) => run.outcome !== 'approval');
-      workspace.notify('info', fired.length ? `Fired ${fired.length} action${fired.length === 1 ? '' : 's'}` : 'No action was due');
+      workspace.notify('info', runDueNotice(runs));
       await load();
       await workspace.pull(true);
     } catch (error) {
@@ -65,9 +66,11 @@
     <span class="summary">
       {actions.length} action{actions.length === 1 ? '' : 's'} · {due.length} due{waiting.length
         ? ` · ${waiting.length} waiting for approval`
+        : ''}{due.length > runnable.length
+        ? ` · ${due.length - runnable.length} to run from the issue`
         : ''}
     </span>
-    <Button size="sm" variant="primary" disabled={busy || !due.length} onclick={runDue}>
+    <Button size="sm" variant="primary" disabled={busy || !runnable.length} onclick={runDue}>
       Run due actions
     </Button>
   </div>
@@ -102,7 +105,7 @@
             <td class="mono">{action.issue}</td>
             <td>
               <span class="title">{action.title}</span>
-              <span class="detail">{action.run ? 'command' : ''}{action.run && action.prompt ? ' + ' : ''}{action.prompt
+              <span class="detail">{action.run ? 'command' : ''}{asksForFolder(action) ? ' in the workspace' : ''}{action.run && action.prompt ? ' + ' : ''}{action.prompt
                   ? 'prompt'
                   : ''}</span>
             </td>

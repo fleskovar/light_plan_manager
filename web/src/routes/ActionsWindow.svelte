@@ -12,7 +12,9 @@
   import { Workspace, provideWorkspace } from '$lib/workspace/workspace.svelte.js';
   import ActionForm from '$features/actions/ActionForm.svelte';
   import { ActionsEditor } from '$features/actions/actions-editor.svelte.js';
-  import { STATE_LABELS, declaredAttributes, holdsActions } from '$features/actions/model.js';
+  import WorkspaceRunDialog from '$features/actions/WorkspaceRunDialog.svelte';
+  import { WorkspaceRun } from '$features/actions/workspace-run.svelte.js';
+  import { STATE_LABELS, declaredAttributes, holdsActions, outcomeText } from '$features/actions/model.js';
 
   /**
    * The actions window: every action of one issue or template, and a form
@@ -134,6 +136,14 @@
     if (data) editor.removed(data);
   }
 
+  /** The Run buttons. An action that runs in the workspace asks for its folder first. */
+  const asking = new WorkspaceRun({
+    issue: () => holder?.id,
+    folder: () => api.actionWorkspace(),
+    run,
+    onerror: (error) => workspace.report(error),
+  });
+
   async function run(action: ActionDto, force: boolean): Promise<void> {
     if (!holder) return;
     const id = holder.id;
@@ -144,7 +154,7 @@
     const outcome = result.runs[0]?.outcome;
     workspace.notify(
       'info',
-      outcome ? `${action.id}: ${outcome === 'approval' ? 'needs approval' : outcome}` : `${action.id} is not due`,
+      outcome ? `${action.id}: ${outcomeText(outcome)}` : `${action.id} is not due`,
     );
   }
 
@@ -321,13 +331,13 @@
                   </Button>
                 {/if}
                 {#if firing && selected.state === 'due'}
-                  <Button size="sm" variant="primary" disabled={busy} onclick={() => run(selected, false)}>Run now</Button>
+                  <Button size="sm" variant="primary" disabled={busy} onclick={() => asking.start(selected, false)}>Run now</Button>
                 {:else if firing && !selected.fired && (selected.approved || !selected.run)}
                   <Button
                     size="sm"
                     disabled={busy}
                     title="Run it although the trigger does not hold"
-                    onclick={() => run(selected, true)}
+                    onclick={() => asking.start(selected, true)}
                   >
                     Run anyway
                   </Button>
@@ -395,6 +405,16 @@
       </div>
     {/if}
   </div>
+
+  {#if asking.asked}
+    <WorkspaceRunDialog
+      issue={asking.asked.issue}
+      action={asking.asked.action}
+      workspace={asking.asked.workspace}
+      oncancel={() => asking.cancel()}
+      onconfirm={() => asking.confirm()}
+    />
+  {/if}
 
   {#if pending}
     <Modal title="Discard the changes to this action?" size="sm" onclose={() => (pending = null)}>

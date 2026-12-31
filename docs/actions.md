@@ -76,7 +76,8 @@ actions:
 | `when.attributes` | Attribute name -> a value test | Empty | A source issue meets the trigger when each of its attributes passes its test. See [Attribute tests](#attribute-tests). |
 | `when.dates` | Date field -> a date test | Empty | A source issue meets the trigger when each of its dates passes its test. See [Date tests](#date-tests). |
 | `when.match` | `all`, `any` | `all` | `all`: every source issue must meet the trigger. `any`: one source issue is enough. |
-| `run` | A shell command | None | The runner runs it in the project folder. |
+| `run` | A shell command | None | The runner runs it in the folder that `run_in` names. |
+| `run_in` | `project`, `workspace` | `project` | The folder of the command. See [The folder of the command](#the-folder-of-the-command). |
 | `prompt` | Markdown | None | Instructions for the agent or the person who runs the action. |
 | `timeout` | Whole seconds above 0 | `300` | The runner stops the command after this time. |
 | `fired` | A mapping | Absent | Written by the runner. See [The run state](#the-run-state). |
@@ -84,6 +85,11 @@ actions:
 A definition must have `run`, `prompt`, or both. `when` must name at least one
 of `status`, `flag`, `attributes` and `dates`. A source issue must meet every
 one that `when` names.
+
+An unknown key of a definition is a problem. `lpm check` names the key, and the
+action does not fire. Without this rule, a typo such as `run_im: workspace` would
+run the command in the wrong folder. The rule does not cover the keys inside
+`when`.
 
 `parseAction` in `src/shared/actions.ts` applies these rules. The CLI, the MCP
 tools and the web form use the same function, so all three refuse the same
@@ -214,6 +220,65 @@ The auto pass does not start when the board holds no `_actions.md`.
 `anyActionFile` walks the folder names and parses nothing, so a write to a
 board without actions costs one directory walk.
 
+## The folder of the command
+
+The key `run_in` selects the folder where the command runs:
+
+| `run_in` | The command runs in |
+| --- | --- |
+| `project` | The project folder of the board. When a git worktree uses the board through a link, this is the main checkout. |
+| `workspace` | The workspace: the folder where the files of the work change. This is the git worktree of the caller. Outside a worktree, it is the project folder. |
+
+Use `project` for a command about the repository, for example a command that
+removes the worktree of a finished feature. Use `workspace` for a command that
+reads or changes the files of the work, for example a command that saves a
+report of the code.
+
+```yaml
+actions:
+  - id: report
+    title: Save a report of the code
+    run_in: workspace
+    when:
+      source: self
+      status: [in_progress]
+    run: ./scripts/report.sh "$LPM_ACTION_ISSUE"
+```
+
+These rules apply to `run_in: workspace`:
+
+- **It needs `mode: manual`.** The next write of any person or agent fires an
+  auto action. The folder would thus depend on who made that write.
+- **It needs `run`.** A prompt has no folder.
+- **It fires only when the run names its issue**, as in
+  `lpm actions run LP-15 report`. A run without an issue id reports the outcome
+  `needs_issue`, and the action stays due. An agent hook runs
+  `lpm actions run --quiet` for the full board. Without this rule, the hook of one
+  agent could fire the action of another agent in the wrong worktree.
+
+`defaultWorkspace` in `src/core/operations/workspace.ts` finds the workspace. The
+commands of conditions use the same function ([conditions.md](conditions.md)).
+When the project is a subfolder of the repository, the command runs in the same
+subfolder of the worktree. `lpm actions run <issue> --workspace <dir>` names a
+different folder. The option needs an issue id. It does not change the folder of
+an action with `run_in: project`.
+
+The brief of an issue lists its actions with `run_in: workspace` that did not
+fire, each with the command that fires it. An agent thus learns about them from
+`get_instructions`.
+
+The web app and `lpm mcp` use one folder for their full life: the folder where
+the process started. This has two consequences:
+
+- Before the web app fires a workspace action, it shows the folder and its git
+  branch. The person continues or cancels.
+- Start one MCP server for each worktree. `lpm mcp setup` in a linked worktree
+  writes this configuration ([worktrees.md](worktrees.md)).
+
+**Older versions.** `lpm` 0.1.16 and older versions ignore `run_in` and run the
+command in the project folder. Update `lpm` for each person and agent of the board
+before you use the key.
+
 ## Approving commands
 
 The runner runs a command only when a person on this checkout approved it.
@@ -338,6 +403,7 @@ The body of `_actions.md` holds one entry per run and per reset, oldest first:
 - Run by Alice Smith (RS-1).
 - Trigger: LP-11 (done).
 - Command: `git commit -am "LP-12 can start: LP-11 is done"`
+- Folder: /home/ada/work/shop
 - Exit code: 0.
 
 ~~~text
@@ -358,12 +424,14 @@ one after the other, in board order:
 
 1. It selects each action whose trigger holds, whose key `fired` is absent and
    whose definition has no problem.
-2. For an action with an unapproved command, it reports `approval` and goes on.
+2. For an action with `run_in: workspace`, it reports `needs_issue` and goes on
+   when the run names no issue. For an action with an unapproved command, it
+   reports `approval` and goes on.
 3. For an action with a command, it writes the claim: the key `fired` with the
    result `running`. The claim is a test and set under the board lock. It
    reads `_actions.md` again and refuses when the key `fired` is present.
-4. It releases the lock and runs the command through the shell, in the project
-   folder (`paths.root`).
+4. It releases the lock and runs the command through the shell, in the folder
+   that `run_in` names.
 5. It writes the result in the key `fired` and appends a log entry.
 
 An action with only a prompt is claimed and recorded in one write.
@@ -401,14 +469,15 @@ lpm actions show <issue>
 lpm actions add <issue> <action> --status <ids> | --flag <reasons> [options]
 lpm actions edit <issue> <action> [options]
 lpm actions rm <issue> <action>
-lpm actions run [<issue> [<action>]] [--mode manual|auto] [--force] [--dry-run] [--quiet] [--json]
+lpm actions run [<issue> [<action>]] [--mode manual|auto] [--force] [--dry-run]
+                [--workspace <dir>] [--quiet] [--json]
 lpm actions reset <issue> [<action>]
 lpm actions approve [<issue> [<action>]]
 ```
 
 The options of `add` and `edit` are `--title`, `--mode`, `--source`,
-`--status`, `--flag`, `--attr`, `--date`, `--match`, `--run`, `--prompt`,
-`--prompt-file` and `--timeout`. `edit` keeps each value that you do not give.
+`--status`, `--flag`, `--attr`, `--date`, `--match`, `--run`, `--run-in`,
+`--prompt`, `--prompt-file` and `--timeout`. `edit` keeps each value that you do not give.
 An empty value clears a list or removes a text: `--status ""`, `--attr ""`,
 `--date ""`, `--run ""`, `--prompt ""`.
 
@@ -429,7 +498,8 @@ Each subcommand except `run` accepts a template id in place of an issue id.
 `run --force` fires the named actions whether or not their trigger holds. It
 needs an issue id. `run --dry-run` prints what is due and fires nothing.
 `run --quiet` prints nothing when no action fired. `run` exits with 1 when a
-command failed.
+command failed. `run --workspace <dir>` names the folder for the actions with
+`run_in: workspace`, and needs an issue id.
 
 ### Running actions from an agent hook
 
@@ -451,6 +521,10 @@ The host decides whether the agent reads the output of a hook. Read the hook
 documentation of the host for the events whose output reaches the agent. This
 document does not record those rules.
 
+The hook names no issue, so it never fires an action with `run_in: workspace`. With
+`--quiet`, it prints nothing about these actions. The brief of the issue tells the
+agent which command to run.
+
 ## MCP tools
 
 | Tool | What it does |
@@ -458,7 +532,7 @@ document does not record those rules.
 | `list_actions` | Every action, with its state. With `issue` (an issue or a template id), the actions of one holder and its run log. |
 | `save_action` | Adds an action to an issue or a template, or with `replace: true` changes one. Never approves a command. |
 | `remove_action` | Removes one action. |
-| `run_actions` | Fires the due actions, or one action with `issue` and `action`. Returns the prompts. |
+| `run_actions` | Fires the due actions, or one action with `issue` and `action`. Returns the prompts, and the folder of each command. An action with `run_in: workspace` needs `issue`. |
 | `reset_action` | Lets one action, or every action of an issue, fire again. |
 
 There is no MCP tool that approves a command, because an approval records that
@@ -480,9 +554,9 @@ a person read the command. A read-only server registers `list_actions` only.
   the state of the selected action, its form and its run log. The form has
   two groups: "Trigger" (the source issues, the match, the status, the flag,
   the attribute tests and the date tests) and "Action" (the command, the
-  prompt and the timeout). The buttons are Approve command, Run now, Run
-  anyway, Reset and Delete. The window asks before it drops a form with
-  unsaved changes. After each write, it tells the canvas and the issue window
+  folder of the command, the prompt and the timeout). The buttons are Approve
+  command, Run now, Run anyway, Reset and Delete. The window asks before it
+  drops a form with unsaved changes. After each write, it tells the canvas and the issue window
   to read the board again. The address of the window is
   `#/actions/<id>?view=<view>`, and its name is `actions-<id>`, so a second
   press brings the open window to the front.
@@ -495,6 +569,9 @@ a person read the command. A read-only server registers `list_actions` only.
   buttons.
 - **The drawer.** The tab "Actions" lists every action on the board. A row
   selects its issue. "Run due actions" fires every due action.
+- **The confirmation.** Run now and Run anyway of an action with
+  `run_in: workspace` show the folder and its git branch first. The action fires
+  only when the person confirms. "Run due actions" does not fire these actions.
 - **Notices.** When the poll finds that an action fired since the last read,
   for example an auto action fired by a write from the CLI, the app shows a
   notice.
@@ -515,7 +592,8 @@ warnings that `--fix` does not repair:
 
 - a file whose frontmatter is not valid YAML, or whose key `actions` is not a
   list;
-- an entry that `parseAction` refuses, with each problem;
+- an entry that `parseAction` refuses, with each problem, for example an unknown
+  key;
 - an action id that the issue uses twice;
 - a trigger that names a status or a flag that the board does not have;
 - an explicit source id that names no issue.
@@ -533,6 +611,7 @@ unknown status is valid and never fires.
 | `src/core/board/actions.ts` | The evaluation: source issues, the trigger, approvals, `isDue` |
 | `src/core/operations/actions.ts` | Save, remove, reset, approve, copy |
 | `src/core/operations/action-runner.ts` | Run, the claim, the command, the auto pass |
+| `src/core/operations/workspace.ts` | `defaultWorkspace`: the workspace of an action and of a condition |
 | `src/core/operations/write-events.ts` | The notice after each outermost write |
 | `src/core/validation/checks/actions.ts` | The warnings of `lpm check` |
 | `src/sync/action-dto.ts` | The DTOs, and the marks on `IssueDto.actions` and `IssueDto.actionTriggers` |
@@ -542,7 +621,7 @@ unknown status is valid and never fires.
 | `src/sync/patch.ts` | Runs `copyActions` at the end of a push |
 | `src/mcp/tools/actions.ts` | The MCP tools. `guard` in `src/mcp/reply.ts` adds the auto runs to a reply |
 | `src/server/routes/actions.ts` | The HTTP routes |
-| `web/src/features/actions/` | The panel section, the form, the state of the actions window (`actions-editor.svelte.ts`), the drawer tab and the card marks |
+| `web/src/features/actions/` | The panel section, the form, the state of the actions window (`actions-editor.svelte.ts`), the confirmation of a workspace run (`workspace-run.svelte.ts`), the drawer tab and the card marks |
 | `web/src/routes/ActionsWindow.svelte`, `web/src/lib/app/actions-window.ts` | The actions window and the function that opens it |
 
 ## The skill for agents

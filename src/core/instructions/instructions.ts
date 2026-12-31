@@ -21,7 +21,7 @@ import {
 import type { TemplateFinding } from './analyze.js';
 import { analyzeTemplate } from './analyze.js';
 import { BUILTIN_CONTEXT_TEMPLATE, BUILTIN_REVIEW_TEMPLATE } from './builtin.js';
-import type { ConditionView, ContextOptions } from './context.js';
+import type { ConditionView, ContextOptions, WorkspaceActionView } from './context.js';
 import { buildContext } from './context.js';
 import { renderTemplate } from './template.js';
 
@@ -269,17 +269,37 @@ export function buildInstructions(
     name: source.path ?? `the ${source.name} template`,
     allowUnsafe: options.allowUnsafe,
   });
-  // A board can have layouts of its own, written before conditions existed. The
-  // agent must know what it is measured by, so the brief says it in any case.
-  const said = /<%(?:(?!%>)[\s\S])*\bconditions\b/.test(source.text) || !context.conditions.length;
+  // A board can have layouts of its own, written before these values existed. The
+  // agent must know them, so the brief says them in any case.
+  const uses = (value: string): boolean => new RegExp(`<%(?:(?!%>)[\\s\\S])*\\b${value}\\b`).test(source.text);
+  const added: string[] = [];
+  if (context.conditions.length && !uses('conditions')) added.push(conditionsSection(issue.id, context.conditions));
+  if (context.workspace_actions.length && !uses('workspace_actions')) {
+    added.push(workspaceActionsSection(context.workspace_actions));
+  }
   return {
     issue,
     stage,
     source,
-    text: said ? text : `${text.trimEnd()}\n\n${conditionsSection(issue.id, context.conditions)}\n`,
+    text: added.length ? `${[text.trimEnd(), ...added].join('\n\n')}\n` : text,
     warnings,
     findings,
   };
+}
+
+/** The part of a brief that lists the actions with `run_in: workspace`. @see docs/actions.md */
+function workspaceActionsSection(actions: readonly WorkspaceActionView[]): string {
+  return [
+    '## Actions to run in your workspace',
+    '',
+    'These actions run in the folder where you work, and nothing fires them for you.',
+    'When the trigger of an action holds and your work is ready for it, run its command',
+    'from that folder. Each action fires one time.',
+    '',
+    ...actions.map(({ title, trigger, command, approved }) =>
+      `- **${title}**, ${trigger}: \`${command}\`.${approved ? '' : ' A person must approve this command first.'}`,
+    ),
+  ].join('\n');
 }
 
 /** The part of a brief that lists the completion conditions. @see docs/conditions.md */

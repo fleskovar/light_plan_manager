@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ActionInputDto, StatusDto } from '$shared';
-  import { ACTION_MATCHES, ACTION_MODES, ANY_FLAG, BUILTIN_DATE_FIELDS, FLAG_REASONS, flagLabel } from '$shared';
+  import { ACTION_FOLDERS, ACTION_MATCHES, ACTION_MODES, ANY_FLAG, BUILTIN_DATE_FIELDS, FLAG_REASONS, flagLabel } from '$shared';
   import Button from '$lib/ui/Button.svelte';
   import type { ActionFormState } from './action-form.svelte.js';
   import { ATTRIBUTE_OPERATORS, DATE_OPERATOR_CHOICES, SOURCE_CHOICES } from './action-form.svelte.js';
@@ -182,7 +182,7 @@
   <fieldset>
     <legend>Action</legend>
     <label class="stacked">
-      <span>Command <small>(runs in the project folder)</small></span>
+      <span>Command</span>
       <textarea
         bind:value={form.run}
         rows="2"
@@ -196,6 +196,16 @@
       <textarea bind:value={form.prompt} rows="3" placeholder="Update the changelog for the finished story."></textarea>
     </label>
     {#if form.run.trim()}
+      <label>
+        <span>Run in</span>
+        <select bind:value={form.runIn}>
+          {#each ACTION_FOLDERS as folder (folder)}
+            <option value={folder}>
+              {folder === 'project' ? 'Project folder of the board' : 'Workspace: the folder of the work'}
+            </option>
+          {/each}
+        </select>
+      </label>
       <label>
         <span>Timeout (s)</span>
         <input type="number" min="1" bind:value={form.timeout} />

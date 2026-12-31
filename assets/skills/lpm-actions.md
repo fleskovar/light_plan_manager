@@ -120,14 +120,16 @@ actions:
 | `when.attributes` | Attribute name -> a value test | Empty | Each named attribute must pass its test. See [Attribute tests](#attribute-tests). |
 | `when.dates` | Date field -> a date test | Empty | Each named date must pass its test. See [Date tests](#date-tests). |
 | `when.match` | `all`, `any` | `all` | `all`: every source issue must meet the trigger. `any`: one source issue is enough. |
-| `run` | A shell command | None | The runner runs the command in the project folder. |
+| `run` | A shell command | None | The runner runs the command in the folder that `run_in` names. |
+| `run_in` | `project`, `workspace` | `project` | The folder of the command. See [The folder of the command](#the-folder-of-the-command). |
 | `prompt` | Markdown | None | Instructions for the agent or the person who runs the action. |
 | `timeout` | Whole seconds above 0 | `300` | The runner stops the command after this time. |
 | `fired` | A mapping | Absent | The runner writes this key. Do not write it. |
 
 A definition must have `run`, `prompt`, or both. The key `when` must name at
 least one of `status`, `flag`, `attributes` and `dates`. A source issue must
-meet every test that `when` names. The CLI, the MCP tools and the web form
+meet every test that `when` names. An unknown key of a definition is a problem,
+and the action then does not fire. The CLI, the MCP tools and the web form
 refuse the same definitions with the same sentences.
 
 The status ids and the attribute names come from `.lpm/config.yml`. Call
@@ -240,6 +242,55 @@ attention, for example a cleanup or a commit.
 | Values | `0`, `false` or `off` turn the auto pass off for that process |
 | Default | Absent, which means on |
 
+## The folder of the command
+
+The key `run_in` selects the folder where the command runs:
+
+| `run_in` | The command runs in |
+| --- | --- |
+| `project` | The project folder of the board. When a git worktree uses the board through a link, this is the main checkout. |
+| `workspace` | The workspace: the folder where the files of the work change. This is the git worktree of the caller. Outside a worktree, it is the project folder. |
+
+Use `project` for a command about the repository, for example a command that
+removes the worktree of a finished feature. Use `workspace` for a command that
+reads or changes the files of the work, for example a command that saves a
+report of the code.
+
+```yaml
+actions:
+  - id: report
+    title: Save a report of the code
+    run_in: workspace
+    when:
+      source: self
+      status: [in_progress]
+    run: ./scripts/report.sh "$LPM_ACTION_ISSUE"
+```
+
+These rules apply to `run_in: workspace`:
+
+- **It needs `mode: manual`.** The next write of any person or agent fires an
+  auto action. The folder would thus depend on who made that write.
+- **It needs `run`.** A prompt has no folder.
+- **It fires only when the run names its issue**, as in
+  `lpm actions run LP-15 report`. A run without an issue id reports the outcome
+  `needs_issue`, and the action stays due. An agent hook runs
+  `lpm actions run --quiet` for the full board. Without this rule, the hook of one
+  agent could fire the action of another agent in the wrong worktree.
+
+**If you work in a worktree**, read the section "Actions to run in your workspace"
+of your brief. It lists each workspace action of your issue that did not fire. Run
+the command of the list from your worktree. Do not fire the workspace action of an
+issue that you do not work on.
+
+`lpm actions run <issue> --workspace <dir>` names a different folder. The MCP server
+uses the folder where it started. If the `folder` in the reply of `run_actions` is
+not your worktree, use the CLI in your worktree instead. Start one MCP server for
+each worktree.
+
+`lpm` 0.1.16 and older versions ignore `run_in` and run the command in the project
+folder. Tell the person to update `lpm` for the full team before you use the key.
+
 ## Approving commands
 
 The runner runs a command only when a person on this checkout approved the
@@ -330,13 +381,14 @@ A run fires the due actions one after the other, in board order:
 
 1. The run selects each action whose trigger holds, whose key `fired` is absent
    and whose definition has no problem.
-2. For an action with a command that nobody approved, the run reports
-   `approval` and goes on.
+2. For an action with `run_in: workspace`, the run reports `needs_issue` and goes
+   on when it names no issue. For an action with a command that nobody approved,
+   the run reports `approval` and goes on.
 3. For an action with a command, the run writes the claim `result: running`
    under the board lock. A second runner that finds the claim reports `taken`
    and does not run the command.
 4. The run releases the lock and runs the command through the shell, in the
-   project folder.
+   folder that `run_in` names.
 5. The run writes the result in the key `fired` and appends a log entry.
 
 A command receives these environment variables:
@@ -445,14 +497,15 @@ lpm actions show <issue>
 lpm actions add <issue> <action> --status | --flag | --attr | --date ... [options]
 lpm actions edit <issue> <action> [options]
 lpm actions rm <issue> <action>
-lpm actions run [<issue> [<action>]] [--mode manual|auto] [--force] [--dry-run] [--quiet] [--json]
+lpm actions run [<issue> [<action>]] [--mode manual|auto] [--force] [--dry-run]
+                [--workspace <dir>] [--quiet] [--json]
 lpm actions reset <issue> [<action>]
 lpm actions approve [<issue> [<action>]]
 ```
 
 The options of `add` and `edit` are `--title`, `--mode`, `--source`,
-`--status`, `--flag`, `--attr`, `--date`, `--match`, `--run`, `--prompt`,
-`--prompt-file` and `--timeout`. `--source` takes a relation or issue ids
+`--status`, `--flag`, `--attr`, `--date`, `--match`, `--run`, `--run-in`,
+`--prompt`, `--prompt-file` and `--timeout`. `--source` takes a relation or issue ids
 separated by commas. `edit` keeps each value that you do not give. An empty
 value clears a list or removes a text, for example `--status ""` or
 `--run ""`.
@@ -492,6 +545,9 @@ for Claude Code, in `.claude/settings.json`:
 The host decides whether the agent reads the output of a hook. Read the hook
 documentation of the host for the events whose output reaches the agent.
 
+The hook names no issue, so it never fires an action with `run_in: workspace` and
+prints nothing about it.
+
 ## The web app
 
 The web app of `lpm ui` writes actions straight to disk, like comments and
@@ -509,12 +565,15 @@ flags. Push does not apply to actions, and the view does not queue them.
   "+ New action" adds one. The right column shows the state of the selected
   action, its form and its run log. The form has two groups. "Trigger" holds
   the source issues, the match, the status, the flag, the attribute tests and
-  the date tests. "Action" holds the command, the prompt and the timeout. The
+  the date tests. "Action" holds the command, its folder, the prompt and the
+  timeout. The
   buttons are Approve command, Run now, Run anyway, Reset and Delete.
 - **The side panel.** The section "Actions" lists the actions of the selected
   issue or template, with the same buttons and a smaller form.
 - **The drawer.** The tab "Actions" lists every action on the board. "Run due
   actions" fires every due action.
+- **The confirmation.** The Run buttons of an action with `run_in: workspace` show
+  the folder and its git branch first. The person continues or cancels.
 - **Notices.** When an action fired since the last read of the board, the app
   shows a notice.
 
@@ -547,6 +606,7 @@ valid, and it never fires.
 | Plan the retrospective when every feature is done | The epic | `source: children`, `status: [done]` | `prompt: Plan the retrospective of the epic.` |
 | Warn two days before a date | The story | `source: self`, `dates: { needed_by: { on_or_before: today+2 } }` | `prompt`. Run `lpm actions run` each day from a scheduler. |
 | Review large stories | The feature | `source: children`, `attributes: { story_points: { gte: 8 } }`, `match: any` | `prompt: Split the large story.` |
+| Save a report of the code of a story | The story | `source: self`, `status: [in_progress]` | `run_in: workspace`, `run: ./scripts/report.sh`. The agent runs `lpm actions run <issue> <action>` from its worktree. |
 | Give each new feature from a template its cleanup | The registry template | Any trigger | The action fires on each issue that `instantiate_template` creates. |
 
 Replace `done`, `help`, `needed_by` and `story_points` with the names that

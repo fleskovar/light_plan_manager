@@ -366,6 +366,10 @@ lpm actions run --quiet         # fire the due ones; prints each prompt
 - **`manual` or `auto`.** `manual` (the default) fires only with `run_actions`.
   `auto` also fires after each write. Use `auto` for cleanup that needs no
   attention, and `manual` for instructions to a person or an agent.
+- **An action can need your worktree.** The brief lists the actions with
+  `run_in: workspace`. Fire each one from the folder where you work, with
+  `lpm actions run <issue> <action>`. `run_actions` without `issue` reports them
+  as `needs_issue`.
 - **Every issue type holds actions.** An epic, a feature, a story and a
   sub-task each hold a list of actions.
 

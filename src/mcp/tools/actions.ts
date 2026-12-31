@@ -9,7 +9,7 @@ import {
   runActions,
   saveAction,
 } from '../../core/index.js';
-import { ACTION_MATCHES, ACTION_MODES, ACTION_RELATIONS, DATE_OPERATORS } from '../../shared/index.js';
+import { ACTION_FOLDERS, ACTION_MATCHES, ACTION_MODES, ACTION_RELATIONS, DATE_OPERATORS } from '../../shared/index.js';
 import { emptyIssueActions, toBoardActions, toIssueActions } from '../../sync/index.js';
 import type { BoardContext } from '../context.js';
 import { guard, json } from '../reply.js';
@@ -75,7 +75,14 @@ export function registerActionTools(server: McpServer, context: BoardContext): v
         match: z.enum(ACTION_MATCHES).optional().describe('all (default): every source issue. any: one is enough'),
       })
       .describe('The trigger. Name a status, a flag, attributes, dates, or several of them'),
-    run: z.string().optional().describe('A shell command, run in the project folder. A person must approve it'),
+    run_in: z
+      .enum(ACTION_FOLDERS)
+      .optional()
+      .describe(
+        'The folder of the command. project (default): the project folder of the board. workspace: the git ' +
+          'worktree of the caller. workspace needs the mode manual, and a run_actions call that names the issue',
+      ),
+    run: z.string().optional().describe('A shell command, run in the folder that run_in names. A person must approve it'),
     prompt: z.string().optional().describe('Instructions for whoever runs the action'),
     timeout: z.number().int().positive().optional().describe('Seconds the command may run (default 300)'),
   };
@@ -168,7 +175,11 @@ export function registerActionTools(server: McpServer, context: BoardContext): v
         'Fire each action whose trigger holds and that has not fired, and return what each ' +
         'one did. A run with a prompt returns the prompt: read it and do what it asks. Pass ' +
         '`issue` and `action` to fire one action, and `force: true` to fire it whether or not ' +
-        'its trigger holds. `dry_run: true` reports what is due and fires nothing.',
+        'its trigger holds. `dry_run: true` reports what is due and fires nothing. The outcome ' +
+        '`needs_issue` means that the command runs in the workspace and that this call named no ' +
+        'issue, so nothing ran. Name the issue only if you work on it. `folder` is the folder ' +
+        'where the command ran. This server uses one folder for its full life: if `folder` is not ' +
+        'your worktree, run `lpm actions run <issue> <action>` in your worktree instead.',
       inputSchema: {
         issue: z.string().optional(),
         action: z.string().optional(),
