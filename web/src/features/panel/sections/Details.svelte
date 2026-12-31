@@ -2,6 +2,7 @@
   import type { ConfigDto, NodeDto } from '$shared';
   import { plansWithPeriods } from '$shared';
   import { nodesOfKind } from '$lib/board/selectors.js';
+  import { workBranchIn } from '$lib/board/work-branch.js';
   import type { WorkingNodes } from '$lib/board/working.js';
   import { conversionOptions } from '$features/canvas/menus.js';
   import type { Workspace } from '$lib/workspace/workspace.svelte.js';
@@ -20,6 +21,7 @@
   const issue = $derived(node.kind === 'issue' ? node : null);
   const period = $derived(node.kind === 'period' ? node : null);
   const resource = $derived(node.kind === 'resource' ? node : null);
+  const branch = $derived(workBranchIn(nodes, config, node));
   const conversions = $derived(conversionOptions(workspace, node));
 </script>
 
@@ -128,6 +130,15 @@
       {node.parentId ? (nodes[node.parentId]?.title ?? node.parentId) : '—'}
     </span>
   </div>
+
+  {#if branch}
+    <div class="row">
+      <span>Branch</span>
+      <span class="readonly" title="{branch.name}, from {branch.base}">
+        {branch.name}, from {branch.base}
+      </span>
+    </div>
+  {/if}
 </div>
 
 <style>

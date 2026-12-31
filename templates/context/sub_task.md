@@ -13,6 +13,10 @@ it. If the board hands work out a story at a time, this step is not a ticket of
 its own: it is part of what you already picked up.
 
 Status: <%= issue.status_label %><% if (issue.attributes.estimate_hours) { %> · about <%= issue.attributes.estimate_hours %>h left<% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** This step is in progress and stopped;

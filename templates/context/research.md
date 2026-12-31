@@ -7,6 +7,10 @@ board. This one exists to answer a question, not to build something. Producing a
 half-implementation instead of an answer is the way to get it wrong.
 
 Status: <%= issue.status_label %><% if (issue.attributes.method) { %> · <%= issue.attributes.method %><% } %><% if (issue.attributes.timebox_hours) { %> · timebox <%= issue.attributes.timebox_hours %>h<% } %><% if (issue.period) { %> · <%= issue.period.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** The investigation stopped; the work log

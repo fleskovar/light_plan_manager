@@ -6,6 +6,10 @@ epic says why, the story says what "done" means, the work log says what has
 already been tried.
 
 Status: <%= issue.status_label %><% if (issue.attributes.size) { %> · size <%= issue.attributes.size %><% } %><% if (issue.attributes.priority) { %> · priority <%= issue.attributes.priority %><% } %><% if (issue.period) { %> · <%= issue.period.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** This story is in progress and stopped.

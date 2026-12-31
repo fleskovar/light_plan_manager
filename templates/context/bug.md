@@ -5,6 +5,10 @@
 You are picking up a **bug** on the **<%= board.name %>** board.
 
 Status: <%= issue.status_label %><% if (issue.attributes.severity) { %> · severity <%= issue.attributes.severity %><% } %><% if (issue.attributes.priority) { %> · priority <%= issue.attributes.priority %><% } %><% if (issue.period) { %> · <%= issue.period.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** Somebody stopped work on this and said

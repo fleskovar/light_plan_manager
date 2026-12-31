@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { enableAutoActions, findBoardPaths, recordProjectQuietly } from '../core/index.js';
 import * as actions from './commands/actions.js';
 import { describeAutoRun } from './commands/actions.js';
+import * as branch from './commands/branch.js';
 import * as conditions from './commands/conditions.js';
 import * as agent from './commands/agent/index.js';
 import * as apm from './commands/apm/index.js';
@@ -66,6 +67,7 @@ const commands: Record<string, Command> = {
   flag,
   actions,
   conditions,
+  branch,
   open,
   me,
   profile,
@@ -145,6 +147,7 @@ const summaries: Record<string, string> = {
   flag: 'Say that work has stopped and why; clear it when it can resume',
   actions: 'Commands and prompts an issue fires once, when a condition on the board holds',
   conditions: 'What must be true before an issue closes: files, commands and numbers',
+  branch: 'Print the git branch that holds the commits of an issue',
   open: 'Open an issue, period or resource in your editor',
   me: 'Show or set who is using this checkout',
   profile: 'Use a profile: who you are, and which part of the board is yours',

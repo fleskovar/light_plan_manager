@@ -170,6 +170,7 @@ At the root of a brief:
 | `assignee` | the person or pool it is assigned to, or nothing |
 | `comments` | its work log, oldest first |
 | `conditions` | what must pass before it closes: a list of `id`, `title`, `kind`, `requires` and `approved` ([conditions.md](conditions.md)). `lpm` adds a section about them to a brief whose layout does not use this value |
+| `work_branch` | the git branch that holds the commits of the issue: `name` and `base`, or nothing ([work-branch.md](work-branch.md)). `lpm` adds a line about it to a brief whose layout does not use this value |
 | `workspace_actions` | the actions of the issue with `run_in: workspace` that did not fire: a list of `id`, `title`, `trigger`, `command` and `approved` ([actions.md](actions.md#the-folder-of-the-command)). `lpm` adds a section about them to a brief whose layout does not use this value |
 | `stage` | `review` in a review brief, else `work` (see [Review layouts](#review-layouts)) |
 | `board` | `.name`, `.key_prefix`, `.statuses` |

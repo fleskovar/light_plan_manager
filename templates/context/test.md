@@ -7,6 +7,10 @@ prove a behaviour, so the behaviour's own definition is what you write against �
 not your reading of the code.
 
 Status: <%= issue.status_label %><% if (issue.attributes.test_level) { %> · <%= issue.attributes.test_level %><% } %><% if (issue.attributes.automated) { %> · automated<% } %><% if (issue.period) { %> · <%= issue.period.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** Writing this test stopped; the work log

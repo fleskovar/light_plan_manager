@@ -400,6 +400,8 @@ A command receives these environment variables:
 | `LPM_ACTION_ISSUE` | The id of the issue that holds the action |
 | `LPM_ACTION_ISSUE_TITLE` | The title of that issue |
 | `LPM_ACTION_SOURCES` | The ids of the source issues that met the trigger, separated by commas |
+| `LPM_ACTION_BRANCH` | The work branch of the issue, or empty when it has none |
+| `LPM_ACTION_BRANCH_BASE` | The base of that branch, or empty |
 | `LPM_BOARD_PATH` | The board folder, so that an `lpm` inside the command works on the same board |
 
 A command that runs `lpm` writes the board in its own process. That process

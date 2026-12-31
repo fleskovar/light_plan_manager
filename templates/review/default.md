@@ -10,6 +10,10 @@
 # Review brief: <%= issue.id %> — <%= issue.title %>
 
 <%= issue.type_label %> · <%= issue.status_label %><% if (issue.assignee) { %> · assigned to <%= issue.assignee.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 Every issue inside <%= issue.id %> is finished, and the board asks you to review
 that work before <%= issue.id %> closes. Work that depends on <%= issue.id %>

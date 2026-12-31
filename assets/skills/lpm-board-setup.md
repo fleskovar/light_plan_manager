@@ -181,6 +181,15 @@ issue_types:
   who do the work. A board that mirrors a remote must map the new status under
   `remotes.<name>.mapping.statuses`. Load `lpm-review-gates` for the full
   setup, and `docs/reviews.md` in the light-plan repository is the reference.
+- **A type can name the git branch of its issues.** The key `branch` on an issue
+  type holds `name` and `base`, for example `name: feature/{id}` and `base: main`.
+  The issue and every issue inside it then have that branch. `lpm branch <id>`
+  prints it, and the brief names it. `lpm` creates, selects and merges no branch.
+  `name` must contain `{id}`. `base` is one constant name and refuses `{id}`. Do
+  not set the key on a story type when the stories of a feature share the branch
+  of the feature. The nearest issue with the key wins, so the story would then
+  have its own branch from `base`. A changed `name` gives each issue a new name,
+  and the commits stay on the old branch.
 
 After any config edit:
 

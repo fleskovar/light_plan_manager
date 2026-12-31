@@ -20,6 +20,12 @@ A board created from an older template gets the change with
   action that it reports.
 - The run log, `lpm actions run --json` and the MCP tool `run_actions` give the folder
   of each command.
+- An issue type can name the git branch of its issues with the key `branch`. The new
+  command `lpm branch <issue>` prints the name. The brief, `get_document`, the issue
+  panel of the web app and the commands of actions get it also. `lpm` creates and
+  merges no branch. See [docs/work-branch.md](docs/work-branch.md).
+- **Board update:** the starter layouts of the briefs print the line of the work
+  branch. On a board without the key `branch`, the briefs do not change.
 - An issue can have completion conditions: files that must change, commands that
   must pass, and numbers that must grow. `lpm task done`, `finish_task` and
   `lpm queue agent` close the issue only when all of them pass. See

@@ -4,6 +4,7 @@ import type { HeldAction } from '../board/actions.js';
 import { boardActions, isDue } from '../board/actions.js';
 import type { LoadedBoard } from '../board/load.js';
 import { loadBoard } from '../board/load.js';
+import { workBranchOf } from '../board/work-branch.js';
 import { BoardError } from '../errors.js';
 import { anyActionFile, appendActionLog, readActionFile, writeActionFile } from '../storage/actions.js';
 import { nowIso } from '../storage/document.js';
@@ -139,6 +140,7 @@ function writeFired(
 }
 
 function envFor(board: LoadedBoard, held: HeldAction): NodeJS.ProcessEnv {
+  const branch = workBranchOf(board, held.holder);
   return {
     ...process.env,
     // A nested `lpm` works on this board from any folder.
@@ -148,6 +150,9 @@ function envFor(board: LoadedBoard, held: HeldAction): NodeJS.ProcessEnv {
     LPM_ACTION_ISSUE: held.holder.id,
     LPM_ACTION_ISSUE_TITLE: held.holder.title,
     LPM_ACTION_SOURCES: held.matched.map((issue) => issue.id).join(','),
+    // Empty rather than absent, so that a value of the caller never passes through.
+    LPM_ACTION_BRANCH: branch?.name ?? '',
+    LPM_ACTION_BRANCH_BASE: branch?.base ?? '',
   };
 }
 

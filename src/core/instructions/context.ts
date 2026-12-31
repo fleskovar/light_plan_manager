@@ -1,7 +1,9 @@
 import path from 'node:path';
+import type { WorkBranch } from '../../shared/work-branch.js';
 import { describeTrigger, runActionCommand } from '../../shared/actions.js';
 import { readIssueActions } from '../board/actions.js';
 import type { LoadedBoard } from '../board/load.js';
+import { workBranchOf } from '../board/work-branch.js';
 import { isActiveStatus, isGenericType, isTerminalStatus, typesFor } from '../config/lookup.js';
 import type { AnyNode, Issue, NodeKind } from '../model/types.js';
 import { flagLabel } from '../model/types.js';
@@ -187,6 +189,12 @@ export interface InstructionContext extends Record<string, unknown> {
    */
   conditions: ConditionView[];
   /**
+   * The git branch that holds the commits of this issue, or null.
+   * `buildInstructions` adds a line about it to a brief whose layout does not
+   * use this value.
+   */
+  work_branch: WorkBranch | null;
+  /**
    * The actions of this issue with `run_in: workspace` that did not fire. Only
    * a run that names the issue fires them, so the brief must name the command.
    * `buildInstructions` adds a section to a brief whose layout does not use
@@ -270,6 +278,7 @@ const RESERVED_ROOT_KEYS = new Set([
   'comments',
   'conditions',
   'stage',
+  'work_branch',
   'workspace_actions',
   'loop',
 ]);
@@ -529,6 +538,7 @@ export function buildContext(
     conditions: (readIssueConditions(board, issue)?.conditions ?? []).map(
       ({ id, title, kind, requires, approved }) => ({ id, title, kind, requires, approved }),
     ),
+    work_branch: workBranchOf(board, issue),
     // The runner refuses an action with problems, so its command would do nothing.
     workspace_actions: (readIssueActions(board, issue)?.actions ?? [])
       .filter(({ action, problems }) => action.runIn === 'workspace' && action.fired === null && !problems.length)

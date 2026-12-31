@@ -4,6 +4,10 @@
 You are picking up a **task** on the **<%= board.name %>** board.
 
 Status: <%= issue.status_label %><% if (issue.period) { %> · <%= issue.period.title %><% } %><% if (issue.assignee) { %> · assigned to <%= issue.assignee.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** This task is in progress and stopped.

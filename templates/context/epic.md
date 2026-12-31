@@ -6,6 +6,10 @@ This is an **epic** on the **<%= board.name %>** board — a body of work, not a
 task. Use it to understand what the pieces underneath are for.
 
 Status: <%= issue.status_label %><% if (issue.attributes.owner) { %> · owner <%= issue.attributes.owner %><% } %><% if (issue.attributes.priority) { %> · priority <%= issue.attributes.priority %><% } %><% if (issue.attributes.target_release) { %> · targets <%= issue.attributes.target_release %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (program) { %>
 ## Programme: <%= program.title %> (<%= program.id %>)

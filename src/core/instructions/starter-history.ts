@@ -9,51 +9,64 @@ export const STARTER_HISTORY: Readonly<Record<string, readonly string[]>> = {
   'context/bug': [
     '0b00cc3ab52d32fc',
     '1110d1e692b8c3c8',
+    '91c2c239e546c592',
   ],
   'context/consultation': [
     '22f32055be431f83',
+    'b2cec1283230f049',
   ],
   'context/default': [
     '86a2f0073fc6295d',
+    '8cee42c8ab05278a',
     'f6b7a247f5dbd1e0',
   ],
   'context/epic': [
     '34ced48e528eb12f',
+    '86f7c782c6a3a658',
     'd59fa63e6d9580f6',
   ],
   'context/feature': [
     'a88cb2783898e34a',
+    'e166c391ec5db79a',
     'fa6b0a92a8a91d51',
   ],
   'context/research': [
+    '3818d5591d13f78a',
     '886cfea225415e73',
     'c689f2e1325096be',
   ],
   'context/review': [
+    '53f3f8f6e456ce51',
     'ba4d12eaa154a93e',
     'f041d24c6f077d12',
   ],
   'context/story': [
     '4c90ff7ffa845949',
     '7c472af6131066c1',
+    'a89f2a3ae7a9513e',
   ],
   'context/sub_task': [
     '69f9ff12c18317cd',
+    '6c653f776b7c297d',
     'a42d6a4cb16e98dc',
   ],
   'context/task': [
+    '09ba2b0974a11882',
     '1b7c13a63be06497',
     '640406eb50bc0097',
   ],
   'context/test': [
     '8f62dbb106ef368f',
     '998e698f48276034',
+    'f76cd9deb73c5102',
   ],
   'context/user_story': [
     '4331a692c614d937',
     '8419d4ac0d11b5d8',
+    '91a2d9848c7bcc59',
   ],
   'review/default': [
     '027c4bc7bbefd0ca',
+    '3db6ab9eb34d8ede',
   ],
 };

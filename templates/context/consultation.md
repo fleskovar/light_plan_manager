@@ -8,6 +8,10 @@ numbered questions, and the work under "What waits for the answers" cannot
 continue until each question has an answer.
 
 Status: <%= issue.status_label %><% if (issue.attributes.reviewer) { %> · reviewer <%= issue.attributes.reviewer %><% } %><% if (issue.attributes.needed_by) { %> · needed by <%= issue.attributes.needed_by %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** The consultation stopped. The work log

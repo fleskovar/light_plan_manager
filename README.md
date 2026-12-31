@@ -1884,6 +1884,9 @@ issue_types:
     label: Feature
     rollup: review         # optional: close (default) | review. With review, the
                            # feature waits for review when its stories are done
+    branch:                # optional: the git branch of the feature and of every
+      name: feature/{id}   # issue in it. `lpm branch <id>` prints it
+      base: main
   user_story:
     label: User Story
     atomic: true           # the smallest unit the queue hands out
@@ -3171,6 +3174,7 @@ still refused.
 | `lpm rm <id>` | Delete a document. `-r/--recursive`, `--dry-run` |
 | `lpm comment <id> <text>` | Add to the work log. `-m/--message`, `-f/--file`, `--list`, `--remove <n>`, `--author` |
 | `lpm conditions [<id>]` | What must pass before an issue closes. `add`, `edit`, `rm`, `approve`, `begin`, `check` |
+| `lpm branch <id>` | Print the git branch that holds the commits of an issue. `--json` prints the name and the base ([docs/work-branch.md](docs/work-branch.md)) |
 | `lpm flag [<id>]` | Say work has stopped, and why. `clear <id>`, `list`, `-m/--comment`, `-f/--file`, `--reason`, `--author` |
 | `lpm open <id>` | Open in `$VISUAL`/`$EDITOR`. `--path` prints the path instead. Alias: `lpm edit` |
 | `lpm me [<id\|name>]` | Show or set who is using this checkout. `--clear`. Alias: `lpm whoami` |

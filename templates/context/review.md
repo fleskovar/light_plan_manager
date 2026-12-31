@@ -6,6 +6,10 @@ downstream moves until this says yes or no. Your job is a judgement, not a
 change.
 
 Status: <%= issue.status_label %><% if (issue.attributes.decision) { %> · decision <%= issue.attributes.decision %><% } %><% if (issue.attributes.reviewer) { %> · reviewer <%= issue.attributes.reviewer %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** The review stopped without a decision;

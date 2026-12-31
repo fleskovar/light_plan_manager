@@ -16,6 +16,7 @@ import type { IssueConditionsDto } from './conditions.js';
 import { DERIVED_FLAG } from './flag-rollup.js';
 import type { QueueScopeLists } from './queue-scope.js';
 import type { ParamDefs } from './template-params.js';
+import type { WorkBranchRule } from './work-branch.js';
 
 export type NodeKind = 'issue' | 'period' | 'resource' | 'squad' | 'template';
 
@@ -72,6 +73,8 @@ export interface TypeDto {
    * that `lpm export` wrote before the key existed.
    */
   gated?: boolean;
+  /** The rule for the work branch of an issue type (`work-branch.ts`). Absent when the type has none. */
+  branch?: WorkBranchRule;
 }
 
 export interface StatusDto {

@@ -93,6 +93,7 @@ function toTypes(config: BoardConfig): Record<string, TypeDto> {
         atomic: kind === 'issue' && isAtomicType(config, name),
         questions: kind === 'issue' && isQuestionsType(config, name),
         gated: kind === 'issue' && isGatedType(config, name),
+        ...(kind === 'issue' && def.branch ? { branch: def.branch } : {}),
       };
     }
   }

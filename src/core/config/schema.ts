@@ -3,6 +3,7 @@ import YAML from 'yaml';
 import { z } from 'zod';
 import type { ConditionRecord } from '../../shared/conditions.js';
 import { definitionProblems } from '../../shared/conditions.js';
+import { WORK_BRANCH_ID, branchNameProblem } from '../../shared/work-branch.js';
 import { validateAttributeValue } from '../model/attributes.js';
 import type { AttributeType, BoardConfig, NodeKind } from '../model/types.js';
 import { ATTRIBUTE_TYPES, TEMPLATE_FOLDER_TYPE, reservedFieldsFor } from '../model/types.js';
@@ -43,6 +44,9 @@ const typeSchema = z.object({
   // terminal: `close` it (the default), or move it to the review waiting
   // status. @see docs/reviews.md
   rollup: z.enum(['close', 'review']).optional(),
+  // The git branch that holds the commits of an issue of this type and of every
+  // issue inside it. `checkBranchKey` checks the names. @see shared/work-branch.ts
+  branch: z.object({ name: z.string().min(1), base: z.string().min(1) }).strict().optional(),
 });
 
 const statusSchema = z.object({
@@ -350,6 +354,32 @@ function checkRollupKey(kind: DeclaredKind, types: RawConfig['issue_types'], err
 }
 
 /**
+ * The key `branch` is read only for issue types. The name must hold `{id}`,
+ * because two issues must not share a branch by accident. Both names must be
+ * names that git accepts. `GIT_NAME_RE` is not sufficient: it accepts `a..b`.
+ */
+function checkBranchKey(kind: DeclaredKind, types: RawConfig['issue_types'], keyPrefix: string, errors: string[]): void {
+  const key = NAMESPACE_KEYS[kind].types;
+  for (const [type, def] of Object.entries(types)) {
+    if (def.branch === undefined) continue;
+    const where = `${key}.${type}.branch`;
+    if (kind !== 'issue') {
+      errors.push(`${where}: only issue types have a branch`);
+      continue;
+    }
+    const { name, base } = def.branch;
+    if (!name.includes(WORK_BRANCH_ID)) {
+      errors.push(`${where}.name: "${name}" must contain ${WORK_BRANCH_ID}, because two issues must not share a branch`);
+    }
+    // git sees the name with an id in it, so the check does too.
+    const nameProblem = branchNameProblem(name.split(WORK_BRANCH_ID).join(`${keyPrefix}-1`));
+    if (nameProblem) errors.push(`${where}.name: "${name}" ${nameProblem}`);
+    const baseProblem = branchNameProblem(base);
+    if (baseProblem) errors.push(`${where}.base: "${base}" ${baseProblem}`);
+  }
+}
+
+/**
  * The review gate needs two statuses: one where a parent waits (`review: true`,
  * neither active nor terminal) and one where a reviewer works on it
  * (`review: true` and `active: true`). An atomic type is already offered whole,
@@ -488,6 +518,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
   checkNamespace(raw.issue_types, hierarchies.issue, 'issue', errors);
   checkAttributes('issue_types', raw.issue_types, 'issue', errors);
   checkTypeFlag('generic', 'resource', 'issue', raw.issue_types, errors);
+  checkBranchKey('issue', raw.issue_types, raw.key_prefix, errors);
 
   const statusIdList = raw.statuses.map((status) => status.id);
   const duplicateStatus = statusIdList.find((id, index) => statusIdList.indexOf(id) !== index);
@@ -511,6 +542,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
     checkTypeFlag('atomic', 'issue', 'period', raw.period_types ?? {}, errors);
     checkTypeFlag('questions', 'issue', 'period', raw.period_types ?? {}, errors);
     checkRollupKey('period', raw.period_types ?? {}, errors);
+    checkBranchKey('period', raw.period_types ?? {}, raw.key_prefix, errors);
   }
   // The catch-all period new issues fall into (`lpm init` writes it). Only the
   // shape is checked here — whether the document exists is the board's
@@ -528,6 +560,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
     checkTypeFlag('atomic', 'issue', 'resource', raw.resource_types ?? {}, errors);
     checkTypeFlag('questions', 'issue', 'resource', raw.resource_types ?? {}, errors);
     checkRollupKey('resource', raw.resource_types ?? {}, errors);
+    checkBranchKey('resource', raw.resource_types ?? {}, raw.key_prefix, errors);
   }
   const usesSquads = checkOptionalNamespace('squad', raw, hierarchies.squad, errors);
   if (usesSquads) {
@@ -535,6 +568,7 @@ function checkSemantics(raw: RawConfig, hierarchies: Record<DeclaredKind, string
     checkTypeFlag('atomic', 'issue', 'squad', raw.squad_types ?? {}, errors);
     checkTypeFlag('questions', 'issue', 'squad', raw.squad_types ?? {}, errors);
     checkRollupKey('squad', raw.squad_types ?? {}, errors);
+    checkBranchKey('squad', raw.squad_types ?? {}, raw.key_prefix, errors);
   }
 
   // Ids from different namespaces must never collide...

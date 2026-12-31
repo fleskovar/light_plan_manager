@@ -106,7 +106,9 @@ A template of the registry holds actions in the same way. They never fire.
 copies the actions of each document it copies, with their run state.
 
 A command sees LPM_ACTION_ID, LPM_ACTION_TITLE, LPM_ACTION_ISSUE,
-LPM_ACTION_ISSUE_TITLE, LPM_ACTION_SOURCES and LPM_BOARD_PATH.
+LPM_ACTION_ISSUE_TITLE, LPM_ACTION_SOURCES, LPM_ACTION_BRANCH,
+LPM_ACTION_BRANCH_BASE and LPM_BOARD_PATH. The two branch variables are empty
+for an issue without a work branch (see "lpm branch --help").
 
 Examples
   lpm actions add LP-12 commit --source upstream --status done --mode auto \\

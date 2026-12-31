@@ -62,9 +62,9 @@ Templates
   children, descendants, siblings, blocked_by, blocks, relates_to,
   related_files (list of text), upstream_files (list of {issue, files}
   — what the work this issue comes after touched), period, assignee, comments
-  (list), board, today (text), stage ("work" or "review"),
-  workspace_actions (list of {title, trigger, command}: the actions that must
-  run in the workspace), conditions (list), and every issue
+  (list), board, today (text), stage ("work" or "review"), work_branch ({name,
+  base} or null), workspace_actions (list of {title, trigger, command}: the
+  actions that must run in the workspace), conditions (list), and every issue
   type this board declares — \`epic\` is the nearest epic above this issue.
 
   A document has:  id, type, type_label, title, body, status, status_label,

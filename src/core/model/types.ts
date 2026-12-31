@@ -1,6 +1,7 @@
 import type { ConditionRecord } from '../../shared/conditions.js';
 import { DERIVED_FLAG } from '../../shared/flag-rollup.js';
 import type { ParamDefs } from '../../shared/template-params.js';
+import type { WorkBranchRule } from '../../shared/work-branch.js';
 
 export { DERIVED_FLAG, isDerivedFlag } from '../../shared/flag-rollup.js';
 export type { ParamDef, ParamDefs } from '../../shared/template-params.js';
@@ -54,6 +55,11 @@ export interface TypeDef {
    * answers them, and `lpm check` reports a question set with a broken layout.
    */
   questions?: boolean;
+  /**
+   * Issue types only: the git branch that holds the commits of an issue of this
+   * type and of every issue inside it. Read it through `workBranchOf`.
+   */
+  branch?: WorkBranchRule;
   /**
    * Issue types only: what the status roll-up does to an issue of this type
    * when every child is terminal. `close` (the default) moves it to an end

@@ -91,6 +91,8 @@ Only issues have conditions. Templates of the registry have none, and
 
 A command runs in the workspace and sees `LPM_CONDITION_ID` and
 `LPM_CONDITION_ISSUE`. Two conditions with the same command share one run.
+A command that needs the work branch of the issue can call
+`lpm branch "$LPM_CONDITION_ISSUE"`. See [work-branch.md](work-branch.md).
 
 ### Definitions in the config
 

@@ -19,6 +19,7 @@ import {
   rolledUpDependenciesOf,
   rolledUpDependentsOf,
   subtreeOf,
+  workBranchOf,
   workUnits,
 } from '../../core/index.js';
 import { ancestorsOf, dependentsOf } from '../../shared/index.js';
@@ -234,7 +235,8 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
       title: 'Get a document',
       description:
         'One document in full: its fields, attributes, markdown body, where it sits, what it ' +
-        'blocks and is blocked by, its children, and its comment log. This is what to read ' +
+        'blocks and is blocked by, its children, and its comment log. For an issue, `branch` ' +
+        'names the git branch that holds its commits and the branch that it starts from, or null. This is what to read ' +
         'before changing anything. To *do* an issue rather than edit it, call ' +
         '`get_instructions` instead — it returns this document together with the ancestors ' +
         'that explain why it exists, already laid out to work from.',
@@ -266,6 +268,8 @@ export function registerReadTools(server: McpServer, context: BoardContext): voi
         created: node.created,
         updated: node.updated,
         author: node.author,
+        // The git branch that holds the commits. Null when no type names one.
+        ...(node.kind === 'issue' || node.kind === 'template' ? { branch: workBranchOf(board, node) } : {}),
         ...(node.kind === 'issue'
           ? {
               status: node.status,

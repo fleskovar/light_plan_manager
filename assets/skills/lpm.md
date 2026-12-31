@@ -370,6 +370,9 @@ lpm actions run --quiet         # fire the due ones; prints each prompt
   `run_in: workspace`. Fire each one from the folder where you work, with
   `lpm actions run <issue> <action>`. `run_actions` without `issue` reports them
   as `needs_issue`.
+- **Use the branch that the board names.** When the brief has a line "Branch",
+  commit the work of the issue on that branch. `lpm branch <issue>` prints the
+  name. `lpm` does not create or select the branch.
 - **Every issue type holds actions.** An epic, a feature, a story and a
   sub-task each hold a list of actions.
 

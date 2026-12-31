@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { WorkBranch } from '../../shared/work-branch.js';
 import type { LoadedBoard } from '../board/load.js';
 import { findIssue, isReviewUnit } from '../board/query.js';
 import { isGatedType } from '../config/lookup.js';
@@ -273,6 +274,7 @@ export function buildInstructions(
   // agent must know them, so the brief says them in any case.
   const uses = (value: string): boolean => new RegExp(`<%(?:(?!%>)[\\s\\S])*\\b${value}\\b`).test(source.text);
   const added: string[] = [];
+  if (context.work_branch && !uses('work_branch')) added.push(branchLine(context.work_branch));
   if (context.conditions.length && !uses('conditions')) added.push(conditionsSection(issue.id, context.conditions));
   if (context.workspace_actions.length && !uses('workspace_actions')) {
     added.push(workspaceActionsSection(context.workspace_actions));
@@ -285,6 +287,11 @@ export function buildInstructions(
     warnings,
     findings,
   };
+}
+
+/** The line of a brief that names the work branch. The starter layouts print the same line. */
+function branchLine(branch: WorkBranch): string {
+  return `Branch: \`${branch.name}\`, from \`${branch.base}\``;
 }
 
 /** The part of a brief that lists the actions with `run_in: workspace`. @see docs/actions.md */

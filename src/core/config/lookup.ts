@@ -9,6 +9,7 @@ import type {
 } from '../model/types.js';
 import { TEMPLATE_FOLDER_DEF, TEMPLATE_FOLDER_TYPE, hasPeriods } from '../model/types.js';
 import type { StatusRules } from '../../shared/rollup.js';
+import type { WorkBranchRule } from '../../shared/work-branch.js';
 import { BoardError } from '../errors.js';
 
 /**
@@ -241,6 +242,14 @@ export function isAtomicType(config: BoardConfig, type: string): boolean {
  */
 export function isQuestionsType(config: BoardConfig, type: string): boolean {
   return config.issue_types[type]?.questions === true;
+}
+
+/**
+ * The rule that names the work branch of issues of this type, if the type has
+ * one. `workBranchOf` applies it to an issue and its ancestors.
+ */
+export function branchRuleOf(config: BoardConfig, type: string): WorkBranchRule | undefined {
+  return config.issue_types[type]?.branch;
 }
 
 /** The declared definition of the attribute the board ranks work by, if any. */

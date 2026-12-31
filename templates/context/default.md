@@ -9,6 +9,10 @@
 # Working brief: <%= issue.id %> — <%= issue.title %>
 
 <%= issue.type_label %> · <%= issue.status_label %><% if (issue.period) { %> · scheduled in <%= issue.period.title %> (<%= issue.period.starts %> → <%= issue.period.ends %>)<% } %><% if (issue.assignee) { %> · assigned to <%= issue.assignee.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **This issue is flagged: <%= issue.flag_label %>.** Work on it has stopped and

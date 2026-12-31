@@ -15,6 +15,10 @@ why the work is wanted, the story says what "done" means, and the work log says
 what has already been tried.
 
 Status: <%= issue.status_label %><% if (issue.period) { %> · <%= issue.period.title %> (<%= issue.period.starts %> → <%= issue.period.ends %>)<% } %><% if (issue.attributes.story_points) { %> · <%= issue.attributes.story_points %> points<% } %><% if (issue.attributes.priority) { %> · priority <%= issue.attributes.priority %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (issue.flag) { %>
 > **Flagged: <%= issue.flag_label %>.** Work on this story has stopped and the

@@ -7,6 +7,10 @@ it, it is a container: the work is theirs, and this brief is here so you can see
 the whole shape before picking one up.
 
 Status: <%= issue.status_label %><% if (issue.attributes.priority) { %> · priority <%= issue.attributes.priority %><% } %><% if (issue.period) { %> · <%= issue.period.title %><% } %>
+<% if (work_branch) { %>
+
+Branch: `<%= work_branch.name %>`, from `<%= work_branch.base %>`
+<% } %>
 
 <% if (program) { %>
 ## Programme: <%= program.title %> (<%= program.id %>)
