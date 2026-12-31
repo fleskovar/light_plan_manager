@@ -220,7 +220,7 @@ layout that can run code, which a human needs to look at. `lpm instructions
 
 | Intent | MCP | CLI |
 | --- | --- | --- |
-| What should I do | `next_tasks { assignee, includeUnassigned, limit }` | `lpm task next [--unassigned] [--limit n]` |
+| What should I do | `next_tasks { assignee, status, includeUnassigned, limit }` | `lpm task next [--status id] [--unassigned] [--limit n]` |
 | What do I hold | `current_tasks { assignee }` | `lpm task current` |
 | Claim | `start_task { id, assignee, force }` | `lpm task start [<id>] [--force]` |
 | **Get the brief for it** | `get_instructions { id }` | `lpm instructions [<id>]` |

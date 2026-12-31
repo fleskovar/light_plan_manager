@@ -903,6 +903,25 @@ delay it until the rest of the queue emptied. `--parked` considers it anyway,
 and `lpm open`/`lpm task start <id>` reach it by id regardless: this is routing,
 not permission.
 
+`--status <id>` keeps only the work in one status, and you can repeat it. Use it when
+a status is a gate, for example when a person moves a story to `ready` before an agent
+can start it:
+
+```bash
+lpm task next --status ready
+lpm task start --status ready   # claims the first of that list
+```
+
+The filter does not change the order. It does not hide a
+[review](#waiting-for-review), because a review waits in a status of its
+own. The MCP tool `next_tasks` has the parameter `status` for the same filter. It
+applies the filter before `limit`. `lpm queue agent` and `lpm queue simulate` do not
+have the filter.
+
+`lpm` 0.1.16 and older versions ignore the parameter `status` of `next_tasks` and
+return the full queue without an error. A program that must work with these versions
+must check the status of each issue in the reply.
+
 The order of what remains is: the running or overdue period first, then
 unscheduled work, then periods that have not started; within that, the board's
 `priority_attribute`, then the column closest to done, then **the part of the
@@ -3179,7 +3198,7 @@ still refused.
 | `lpm open <id>` | Open in `$VISUAL`/`$EDITOR`. `--path` prints the path instead. Alias: `lpm edit` |
 | `lpm me [<id\|name>]` | Show or set who is using this checkout. `--clear`. Alias: `lpm whoami` |
 | `lpm profile [<file>]` | Use a profile: who you are, and which part of the board is yours. `--file`, `--init`, `--user`, `--clear`, `--force`. Alias: `lpm user` |
-| `lpm task <sub>` | `next`, `current`, `prev`, `start [id]`, `done [id]`. `--limit`, `--unassigned`, `--parked`, `--force` |
+| `lpm task <sub>` | `next`, `current`, `prev`, `start [id]`, `done [id]`. `--limit`, `--unassigned`, `--parked`, `--status <id>`, `--force` |
 | `lpm upstream <id>` | Everything that must be finished first. `--schedule`, `--period`, `--assignee`, `--unscheduled`, `--unassigned`, `--dry-run`. Aliases: `lpm blockers`, `lpm prerequisites` |
 | `lpm period <id>` | How it stands. `--on`, `--off`, `--dates`, `--start-now`, `--complete`, `--carry-over`, `--dry-run` |
 | `lpm planning [periods\|queue]` | Plan with sprints and increments, or work the board as one continuous queue that ignores every period. No argument says which. Alias: `lpm mode` |

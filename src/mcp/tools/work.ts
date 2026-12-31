@@ -75,9 +75,17 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
         'the context to do it with. An item with `stage: "review"` is a parent whose type the ' +
         'board declares `rollup: review`, offered because every issue inside it is finished. ' +
         'Its brief tells you to review that work: approve it with `finish_task`, or add child ' +
-        'issues for the changes it needs.',
+        'issues for the changes it needs. Pass `status` to get only the work in those statuses, ' +
+        'for example the status that a person sets when an agent can start.',
       inputSchema: {
         assignee: z.string().optional().describe('A resource id or name; defaults to the session user'),
+        status: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Status ids, for example ["ready"]. Only offer work in one of them. The filter applies ' +
+              'before `limit`. Items with the stage `review` stay in the reply. An unknown status is an error',
+          ),
         includeUnassigned: z.boolean().default(false),
         includeParked: z
           .boolean()
@@ -92,6 +100,7 @@ export function registerWorkTools(server: McpServer, context: BoardContext): voi
       const tasks = nextTasks(board, who(args.assignee, board), {
         includeUnassigned: args.includeUnassigned,
         includeParked: args.includeParked,
+        statuses: args.status,
         limit: args.limit ?? 10,
         scope: context.scope(board),
       });

@@ -157,7 +157,11 @@ export interface QueueSimulation {
   flagged: number;
 }
 
-export interface SimulateOptions extends TaskOptions {
+/**
+ * `statuses` is left out: the simulator has no reason yet for an issue that the
+ * filter removes, and `lpm queue agent` must agree with it.
+ */
+export interface SimulateOptions extends Omit<TaskOptions, 'statuses'> {
   /** Stop after this many steps. Omit to run the queue dry. */
   limit?: number;
 }

@@ -56,6 +56,7 @@ Options
       --limit <n>       How many to list (next, prev; default 3)
       --unassigned      Also consider work nobody is assigned to (next, start)
       --parked          Also consider periods somebody switched off (next, start)
+      --status <id>     Only offer work in this status (next, start; repeatable)
       --force           Claim an issue even if it belongs to someone else (start)
       --workspace <dir> The folder where the conditions run (start, done)
       --override <id>   Close although this condition does not pass (done,
@@ -74,6 +75,10 @@ Work in a period somebody switched off is not offered at all: the switch says
 "not this one", so it is withheld rather than merely ranked last. Pass --parked
 to consider it anyway. Nothing is hidden -- \`lpm open\` and \`lpm task start <id>\`
 reach it by id either way.
+
+--status keeps only the work in the statuses that you name. Use it when a status
+such as "ready" says that work can start. The filter does not change the order,
+and it does not hide a review. "Start" with an issue id refuses it.
 
 If you are using a profile (\`lpm profile\`), its scope narrows what "next" and
 "start" offer, and is printed with them. It does not narrow "current" or "prev":
@@ -102,6 +107,7 @@ waiting on it is offered straight away, and what was rolled up is printed.
 Examples
   lpm task next
   lpm task next --unassigned --limit 5
+  lpm task next --status ready
   lpm task start
   lpm instructions LP-12
   lpm task done LP-12`;
@@ -153,6 +159,21 @@ function announceScope(scope: ResolvedScope): void {
   }
 }
 
+/** The flags that repeat the status filter in a command that this output suggests. */
+function statusFlags(options: TaskOptions): string {
+  return (options.statuses ?? []).map((status) => ` --status ${status}`).join('');
+}
+
+/** Say that a status filter is active, as `announceScope` does for a profile. */
+function announceStatuses(options: TaskOptions): void {
+  if (options.statuses) out(`  ${dim(`filter${statusFlags(options)}`)}`);
+}
+
+/** Ready work that only the status filter removes, so an empty queue can explain itself. */
+function filteredCount(board: LoadedBoard, me: Resource, options: TaskOptions): number {
+  return options.statuses ? nextTasks(board, me.id, { ...options, statuses: undefined }).length : 0;
+}
+
 /** Ready work the switch is holding back, so an empty queue can explain itself. */
 function parkedCount(board: LoadedBoard, me: Resource, options: TaskOptions): number {
   return nextTasks(board, me.id, { ...options, includeParked: true }).filter((candidate) =>
@@ -165,6 +186,7 @@ function picks(values: Values, scope: ResolvedScope): TaskOptions {
   return {
     includeUnassigned: Boolean(values.unassigned),
     includeParked: Boolean(values.parked),
+    statuses: values.status,
     scope,
   };
 }
@@ -181,7 +203,9 @@ function topCandidate(
 
   const blocked = blockedTasks(board, me.id, options);
   const parked = options.includeParked ? 0 : parkedCount(board, me, options);
+  const filtered = filteredCount(board, me, options);
   throw new BoardError('Nothing to start', [
+    ...(options.statuses ? [`The filter${statusFlags(options)} is active${filtered ? `, and it removes ${filtered} issue(s) that can start` : ''}.`] : []),
     blocked.length
       ? `${blocked.length} issue(s) are waiting on something else, e.g. ${blocked[0]!.issue.id} blocked by ${blocked[0]!.blockedBy.map((issue) => issue.id).join(', ')}`
       : scope.active
@@ -199,9 +223,14 @@ function runNext(board: LoadedBoard, me: Resource, values: Values, scope: Resolv
 
   out(`${bold('Next up for')} ${who(me)}`);
   announceScope(scope);
+  announceStatuses(options);
   if (!candidates.length) {
     const blocked = blockedTasks(board, me.id, options);
     out(dim('  nothing ready'));
+    const filtered = filteredCount(board, me, options);
+    if (filtered) {
+      out(dim(`  the filter${statusFlags(options)} removes ${filtered} issue(s) that can start`));
+    }
     if (blocked.length) {
       out();
       out(dim('Blocked:'));
@@ -210,19 +239,19 @@ function runNext(board: LoadedBoard, me: Resource, values: Values, scope: Resolv
         out(`  ${describe(board, candidate.issue)}  ${yellow(`waiting on ${by}`)}`);
       }
     } else if (!options.includeUnassigned) {
-      out(`${dim('  try')} ${cyan('lpm task next --unassigned')}`);
+      out(`${dim('  try')} ${cyan(`lpm task next --unassigned${statusFlags(options)}`)}`);
     }
     // A queue that is empty only because the team parked everything must say
     // so, or it reads as a board with nothing left on it.
     if (!options.includeParked && parkedCount(board, me, options)) {
-      out(`${dim('  work is waiting in switched-off periods; see it with')} ${cyan('lpm task next --parked')}`);
+      out(`${dim('  work is waiting in switched-off periods; see it with')} ${cyan(`lpm task next --parked${statusFlags(options)}`)}`);
     }
     return 0;
   }
 
   listCandidates(board, candidates);
   out();
-  out(`${dim('Claim the first with')} ${cyan('lpm task start')}`);
+  out(`${dim('Claim the first with')} ${cyan(`lpm task start${statusFlags(options)}`)}`);
   out(`${dim('Read one properly with')} ${cyan(`lpm instructions ${candidates[0]!.issue.id}`)}`);
   return 0;
 }
@@ -271,6 +300,11 @@ function runStart(
   values: Values,
   scope: ResolvedScope,
 ): number {
+  if (id && values.status) {
+    throw new BoardError(`--status selects from the queue, and you named ${id}`, [
+      `Run \`lpm task start ${id}\`, or \`lpm task start --status <id>\`.`,
+    ]);
+  }
   // A named issue is claimed whatever the scope says: scope decides what you
   // are offered, never what you can reach.
   const issue = id
@@ -384,6 +418,7 @@ interface Values {
   limit?: string;
   unassigned?: boolean;
   parked?: boolean;
+  status?: string[];
   force?: boolean;
   workspace?: string;
   override?: string[];
@@ -398,6 +433,7 @@ export function run(args: string[]): number {
       limit: { type: 'string' },
       unassigned: { type: 'boolean' },
       parked: { type: 'boolean' },
+      status: { type: 'string', multiple: true },
       force: { type: 'boolean' },
       workspace: { type: 'string' },
       override: { type: 'string', multiple: true },
@@ -409,6 +445,10 @@ export function run(args: string[]): number {
   if (!sub) {
     out(help);
     return 1;
+  }
+
+  if (values.status && sub !== 'next' && sub !== 'start') {
+    throw new BoardError('--status applies to "next" and "start" only');
   }
 
   const board = requireBoard();

@@ -24,6 +24,10 @@ A board created from an older template gets the change with
   command `lpm branch <issue>` prints the name. The brief, `get_document`, the issue
   panel of the web app and the commands of actions get it also. `lpm` creates and
   merges no branch. See [docs/work-branch.md](docs/work-branch.md).
+- The queue can offer the work of some statuses only. `next_tasks` has the parameter
+  `status`, and `lpm task next` and `lpm task start` have the option `--status`. The
+  filter applies before the limit and does not hide a review. An older `lpm` ignores
+  the parameter and returns the full queue.
 - **Board update:** the starter layouts of the briefs print the line of the work
   branch. On a board without the key `branch`, the briefs do not change.
 - An issue can have completion conditions: files that must change, commands that

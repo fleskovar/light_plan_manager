@@ -107,6 +107,15 @@ export function statusIds(config: BoardConfig): string[] {
   return config.statuses.map((status) => status.id);
 }
 
+/** Refuse a list of statuses that is empty, or that names a status the board does not have. */
+export function requireStatuses(config: BoardConfig, statuses: readonly string[]): void {
+  const ids = statusIds(config);
+  const available = `Available statuses: ${ids.join(', ')}`;
+  if (!statuses.length) throw new BoardError('The list of statuses is empty', [available]);
+  const unknown = statuses.filter((status) => !ids.includes(status));
+  if (unknown.length) throw new BoardError(`Unknown status "${unknown.join('", "')}"`, [available]);
+}
+
 export function isTerminalStatus(config: BoardConfig, status: string): boolean {
   return config.statuses.find((entry) => entry.id === status)?.terminal === true;
 }

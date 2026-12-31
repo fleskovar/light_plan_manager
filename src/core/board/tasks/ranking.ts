@@ -7,6 +7,7 @@ import {
   prefixFor,
   queueExcludedOf,
   queueIncludedOf,
+  requireStatuses,
 } from '../../config/lookup.js';
 import type { Issue, Period, Resource } from '../../model/types.js';
 import { numberOf } from '../../storage/state.js';
@@ -39,6 +40,15 @@ export interface TaskOptions {
    * profile's scope steer — see `isParked`.
    */
   includeParked?: boolean;
+  /**
+   * Only offer work in one of these statuses. The filter applies before
+   * `limit`, and it does not change the order. It applies to the stage `work`
+   * only: a review waits in a status of its own, so the filter would otherwise
+   * hide each review without a warning. An empty list or an unknown status is
+   * an error, because an empty queue looks like a board without work.
+   * `resumableTasks` ignores it.
+   */
+  statuses?: readonly string[];
   /** Today as YYYY-MM-DD. Injectable so recommendations are testable. */
   today?: string;
   limit?: number;
@@ -462,6 +472,7 @@ function candidatesFor(
   resourceId: string | null,
   options: TaskOptions,
 ): TaskCandidate[] {
+  if (options.statuses) requireStatuses(board.config, options.statuses);
   const resource = resourceId === null ? null : board.resourcesById.get(resourceId);
   if (resourceId !== null && !resource) return [];
 
@@ -473,6 +484,8 @@ function candidatesFor(
     if (!units.has(issue.id) && !reviews.has(issue.id)) continue;
     if (isTerminalStatus(board.config, issue.status)) continue;
     if (isActiveStatus(board.config, issue.status)) continue;
+    const stage: TaskStage = reviews.has(issue.id) ? 'review' : 'work';
+    if (stage === 'work' && options.statuses && !options.statuses.includes(issue.status)) continue;
     // A flag says this work has stopped and needs a person. Most flagged work
     // is in progress and excluded by the line above, but a flag can be raised
     // on anything unfinished — "blocked, do not start this" is exactly what a
@@ -497,7 +510,7 @@ function candidatesFor(
       pool: route.pool,
       period: scheduleOf(board, issue),
       blockedBy: blockersOf(board, issue),
-      stage: reviews.has(issue.id) ? 'review' : 'work',
+      stage,
     });
   }
 

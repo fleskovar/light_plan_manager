@@ -37,6 +37,7 @@ lpm task done LP-42
 ```
 next_tasks { limit: 10 }
 next_tasks { includeUnassigned: true }    # widen only when the first is empty
+next_tasks { status: ["ready"] }          # only the work that a person released
 current_tasks                             # what you already hold
 ```
 
@@ -46,6 +47,13 @@ is therefore taken whole (containers are never offered, and nothing inside an
 atomic issue is offered separately) — not finished, not already active, assigned
 to you or parked in a pool you cover, with nothing unfinished blocking it. Each item's `route` says
 how it reached you — `direct`, `pool` or `unassigned`.
+
+Some boards use a status as a gate: a person moves an issue to `ready` when an agent
+can start it. The queue does not know this gate, and it also offers the issues in
+`backlog`. On such a board, pass `status: ["ready"]`, or use
+`lpm task next --status ready`. Items with the stage `review` stay in the reply. An
+unknown status is an error. `lpm` 0.1.16 and older versions ignore `status`, so check
+the status of each item if the server can be older.
 
 Take the top item you can honestly start. **Do not shop around**: the ranking
 encodes the team's sequencing. If the top item is wrong, comment saying why rather

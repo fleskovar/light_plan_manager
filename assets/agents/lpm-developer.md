@@ -75,6 +75,7 @@ you. Say so and stop — do not assign work to an arbitrary person.
 ```
 next_tasks { limit: 10 }                    # yours, ranked, ready to start
 next_tasks { includeUnassigned: true }      # widen only when the first is empty
+next_tasks { status: ["ready"] }            # only when the board uses a status as a gate
 current_tasks                               # what you already hold
 ```
 

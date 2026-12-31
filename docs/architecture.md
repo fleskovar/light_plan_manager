@@ -1907,6 +1907,11 @@ Things to keep true here:
   stays yours if the scope moves. Only the *path* is stored (in `local.json`);
   the file lives outside `.lpm`, `load.ts` never opens one, and `check` does not
   know it exists. Say "routing" in any message about it, never "permission".
+- **The status filter of the queue applies to work, and not to reviews.**
+  `TaskOptions.statuses` is the filter of `next_tasks` and of `lpm task next/start
+  --status`. `candidatesFor` applies it before the limit and refuses an unknown
+  status. `SimulateOptions` leaves it out: `lpm queue simulate` and `lpm queue agent`
+  must agree, and neither of them has the filter.
 - **A stale scope fails closed, and an unknown key is an error.** `resolveScope`
   drops names the board does not have and reports them in `unknown`, but a
   declared list that resolved to nothing matches nothing — quietly widening to
